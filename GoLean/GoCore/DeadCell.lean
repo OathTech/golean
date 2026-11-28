@@ -720,6 +720,71 @@ theorem enterFramePickV_noDead {s : Store} {fid : FuncId} {args : List GoValue} 
   · exact Post.error
 macro_rules | `(tactic| nd_db) => `(tactic| exact enterFramePickV_noDead)
 
+/-! The one text of the targeted wide operators (`applyStmtOpValueCore.planWith`, at any target
+check), one operator at a time (each sweep within the default budget); then the store into the
+target (`applyStmtOpCore.targeted`). -/
+
+theorem applyStmtOpValueCore.planWith_noDead_allocNew {check : Except Stop Unit} {s : Store} {vs : List GoValue} {typ : _} :
+    Post (applyStmtOpValueCore.planWith ctx check s (.allocNew typ) vs) fun c => Commit.NoDead c fun r => r.2.1 := by
+  unfold applyStmtOpValueCore.planWith; nd
+
+theorem applyStmtOpValueCore.planWith_noDead_makeSlice {check : Except Stop Unit} {s : Store} {vs : List GoValue} {elem : _} {hasCap : _} :
+    Post (applyStmtOpValueCore.planWith ctx check s (.makeSlice elem hasCap) vs) fun c => Commit.NoDead c fun r => r.2.1 := by
+  unfold applyStmtOpValueCore.planWith; nd
+
+theorem applyStmtOpValueCore.planWith_noDead_makeMap {check : Except Stop Unit} {s : Store} {vs : List GoValue} {hasSpace : _} :
+    Post (applyStmtOpValueCore.planWith ctx check s (.makeMap hasSpace) vs) fun c => Commit.NoDead c fun r => r.2.1 := by
+  unfold applyStmtOpValueCore.planWith; nd
+
+theorem applyStmtOpValueCore.planWith_noDead_makeChan {check : Except Stop Unit} {s : Store} {vs : List GoValue} {elem : _} {hasCap : _} :
+    Post (applyStmtOpValueCore.planWith ctx check s (.makeChan elem hasCap) vs) fun c => Commit.NoDead c fun r => r.2.1 := by
+  unfold applyStmtOpValueCore.planWith; nd
+
+theorem applyStmtOpValueCore.planWith_noDead_copySlice {check : Except Stop Unit} {s : Store} {vs : List GoValue}  :
+    Post (applyStmtOpValueCore.planWith ctx check s (.copySlice) vs) fun c => Commit.NoDead c fun r => r.2.1 := by
+  unfold applyStmtOpValueCore.planWith; nd
+
+theorem applyStmtOpValueCore.planWith_noDead {check : Except Stop Unit} {s : Store} {op : StmtOp}
+    {vs : List GoValue} :
+    Post (applyStmtOpValueCore.planWith ctx check s op vs) fun c => Commit.NoDead c fun r => r.2.1 := by
+  cases op with
+  | allocNew => exact applyStmtOpValueCore.planWith_noDead_allocNew
+  | makeSlice => exact applyStmtOpValueCore.planWith_noDead_makeSlice
+  | makeMap => exact applyStmtOpValueCore.planWith_noDead_makeMap
+  | makeChan => exact applyStmtOpValueCore.planWith_noDead_makeChan
+  | copySlice => exact applyStmtOpValueCore.planWith_noDead_copySlice
+  | _ => unfold applyStmtOpValueCore.planWith; nd
+macro_rules | `(tactic| nd_db) => `(tactic| exact applyStmtOpValueCore.planWith_noDead)
+
+theorem Commit.valueWithStream_noDead {ch : Choices} {ps : List PickRecord}
+    {c : Machine.Commit (GoValue × Store × AccessTrace)} (hc : Commit.NoDead c fun r => r.2.1) :
+    Commit.NoDead (Machine.Commit.valueWithStream ch ps c) fun r => r.2.1 := by
+  intro s h
+  unfold Machine.Commit.valueWithStream
+  refine Post.bind (hc s h) fun a ha => ?_
+  exact Post.pure ha
+macro_rules
+  | `(tactic| nd_step) => `(tactic|
+      (refine Post.pure (Commit.valueWithStream_noDead ?_); intro (_ : Store) (_ : Store.NoDead _)))
+
+theorem Commit.storeValueCoreInto_noDead {loc : Loc}
+    {c : Machine.Commit (GoValue × Store × AccessTrace)} (hc : Commit.NoDead c fun r => r.2.1) :
+    Commit.NoDead (storeValueCoreInto ctx loc c) fun r => r.1 := by
+  intro s h
+  unfold storeValueCoreInto storeValueCore
+  refine Post.bind (hc s h) fun a ha => ?_
+  nd
+
+theorem applyStmtOpCore.targeted_noDead {tv : GoValue}
+    {p : Except Stop (Machine.Commit (GoValue × Store × AccessTrace))}
+    (hp : Post p fun c => Commit.NoDead c fun r => r.2.1) :
+    Post (applyStmtOpCore.targeted ctx tv p) fun c => Commit.NoDead c fun r => r.1 := by
+  unfold applyStmtOpCore.targeted
+  exact Post.bind hp fun c hc => Post.bind_any fun loc =>
+    Post.pure (Commit.storeValueCoreInto_noDead hc)
+macro_rules | `(tactic| nd_db) => `(tactic|
+  exact applyStmtOpCore.targeted_noDead applyStmtOpValueCore.planWith_noDead)
+
 /-! `applyStmtOpCore.plan`, one operator at a time (each sweep within the default budget). -/
 
 theorem applyStmtOpCore.plan_noDead_allocNew {s : Store} {vs : List GoValue} {typ : _} :
@@ -751,7 +816,7 @@ theorem applyStmtOpCore.plan_noDead_randIntn {s : Store} {vs : List GoValue}  :
   unfold applyStmtOpCore.plan; nd
 
 theorem applyStmtOpCore.plan_noDead_copySlice {s : Store} {vs : List GoValue}  :
-    Post (applyStmtOpCore.plan ctx s .copySlice vs) fun c => Commit.NoDead c fun r => r.1 := by
+    Post (applyStmtOpCore.plan ctx s (.copySlice) vs) fun c => Commit.NoDead c fun r => r.1 := by
   unfold applyStmtOpCore.plan; nd
 
 theorem applyStmtOpCore.plan_noDead_mapDelete {s : Store} {vs : List GoValue} {keyTy : _} :
@@ -792,10 +857,61 @@ theorem applyStmtOpCore.plan_noDead {s : Store} {op : StmtOp} {vs : List GoValue
   | print => exact applyStmtOpCore.plan_noDead_print
 macro_rules | `(tactic| nd_db) => `(tactic| exact applyStmtOpCore.plan_noDead)
 
+/-! The stream-consulting heads of the one text, and the machine's plan over them. -/
+
+theorem applyStmtOpValue.planWith_noDead_appendSlice {check : Except Stop Unit} {s : Store}
+    {ch : Choices} {nt : Nat} {vs : List GoValue} {elem : _} :
+    Post (applyStmtOpValue.planWith ctx check s ch (.appendSlice elem) nt vs)
+      fun c => Commit.NoDead c fun r => r.2.1 := by
+  unfold applyStmtOpValue.planWith; nd
+
+theorem applyStmtOpValue.planWith_noDead {check : Except Stop Unit} {s : Store} {ch : Choices}
+    {op : StmtOp} {nt : Nat} {vs : List GoValue} :
+    Post (applyStmtOpValue.planWith ctx check s ch op nt vs)
+      fun c => Commit.NoDead c fun r => r.2.1 := by
+  cases op with
+  | appendSlice => exact applyStmtOpValue.planWith_noDead_appendSlice
+  | _ => unfold applyStmtOpValue.planWith; nd
+
+theorem Commit.storeValueInto_noDead {loc : Loc}
+    {c : Machine.Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)}
+    (hc : Commit.NoDead c fun r => r.2.1) :
+    Commit.NoDead (storeValueInto ctx loc c) fun r => r.1 := by
+  intro s h
+  unfold storeValueInto storeValue
+  refine Post.bind (hc s h) fun a ha => ?_
+  nd
+
+theorem Commit.dropValue_noDead
+    {c : Machine.Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)}
+    (hc : Commit.NoDead c fun r => r.2.1) : Commit.NoDead (dropValue c) fun r => r.1 := by
+  intro s h
+  unfold dropValue
+  exact Post.map (hc s h)
+
+theorem applyStmtOp.targeted_noDead {tv : GoValue}
+    {p : Except Stop (Machine.Commit (GoValue × Store × Choices × List PickRecord × AccessTrace))}
+    (hp : Post p fun c => Commit.NoDead c fun r => r.2.1) :
+    Post (applyStmtOp.targeted ctx tv p) fun c => Commit.NoDead c fun r => r.1 := by
+  unfold applyStmtOp.targeted
+  exact Post.bind hp fun c hc => Post.bind_any fun loc =>
+    Post.pure (Commit.storeValueInto_noDead hc)
+
 theorem applyStmtOp.plan_noDead {s : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
     {vs : List GoValue} :
     Post (applyStmtOp.plan ctx s ch op nt vs) fun c => Commit.NoDead c fun r => r.1 := by
-  unfold applyStmtOp.plan; nd
+  unfold applyStmtOp.plan
+  split
+  · split
+    · exact applyStmtOp.targeted_noDead applyStmtOpValue.planWith_noDead
+    · exact Post.stuck
+  · split
+    · unfold applyStmtOpValue.plan
+      exact Post.map (Post.mono applyStmtOpValue.planWith_noDead fun c hc =>
+        Commit.dropValue_noDead hc)
+    · exact applyStmtOp.targeted_noDead applyStmtOpValue.planWith_noDead
+    · exact Post.stuck
+  · nd
 macro_rules | `(tactic| nd_db) => `(tactic| exact applyStmtOp.plan_noDead)
 
 theorem bindIterVars_noDead {env : LocalEnv} {s : Store} {kv vv : Option VarId} {kt vt : Ty}

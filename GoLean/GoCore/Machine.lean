@@ -353,6 +353,14 @@ def Commit.withStream (ch : Choices) (ps : List PickRecord) (c : Commit (Store �
   let (s', tr) ← c s
   return (s', ch, ps, tr)
 
+/-- `Commit.withStream` for a commit that also returns a VALUE (the targeted wide operators'
+value forms, `applyStmtOpValue.planWith`): the stream and the picks ride beside the result. -/
+def Commit.valueWithStream (ch : Choices) (ps : List PickRecord)
+    (c : Commit (GoValue × Store × AccessTrace)) :
+    Commit (GoValue × Store × Choices × List PickRecord × AccessTrace) := fun s => do
+  let (v, s', tr) ← c s
+  return (v, s', ch, ps, tr)
+
 /-- Store into a map element: normalize key and value at the map's
 types, insert-or-overwrite; a NIL map is the run-time panic. Shared
 verbatim between the `mapAssign` wide op and `storeTarget`'s
@@ -1696,41 +1704,47 @@ def intElems : List GoValue → Except Stop (List (Int × IntKind))
   | .int v kind :: rest => do return (v, kind) :: (← intElems rest)
   | other :: _ => stuck s!"sortSlice expected int element, got {repr other}"
 
-/-- The choices-FREE core of `applyStmtOp`: every wide-op arm except
-`appendSlice` (whose spill path consumes a capacity choice; its arm HERE
-is an unreachable fail-closed `.internal` — real dispatch happens in the
-wrapper, and the wrapper never routes `appendSlice` here). Extracted at
-the sem-adequacy arc's notions slice (2026-08-03) so that
-choices-obliviousness of wide-op success is TRUE BY CONSTRUCTION — the
-correspondence kit's `∀ choices` lemmas dispatch through this core rather
-than a per-arm congruence bash. Arms are verbatim from the old
-`applyStmtOp` minus the trailing `choices` threading.
+/-- The wide operators that store a computed value into a target, hence have a value form. -/
+def StmtOp.hasValueForm : StmtOp → Bool
+  | .allocNew _ | .makeSlice _ _ | .makeMap _ | .makeChan _ _ | .copySlice | .appendSlice _
+  | .randIntn => true
+  | .mapAssign _ _ | .mapDelete _ | .clearMap | .clearSlice _ | .sortSlice _ | .print _ => false
 
-C1 S3 (cost B): THE VALIDATE PHASE. Every arm reads, checks and panics in
-its original order, then returns its COMMIT (`Commit`, the seam docstring
-above) — the allocations and the emitting writes, none of which can panic
-(`applyStmtOpCore_commit_noPanic`). Three arms reorder a PURE nil-target
-check ahead of an allocation or an element run it used to follow
-(`makeSlice`, `makeMap`, `makeChan`, `copySlice` — the S0 audit's W arms):
-the observable is unchanged, because the delivery rolled those writes back
-on that panic. The composed `applyStmtOpCore` (below) is the relation's.
--/
-def applyStmtOpCore.plan (s : Store) (op : StmtOp)
-    (vs : List GoValue) : Except Stop (Commit (Store × AccessTrace)) := do
+/-- A targeted wide operator's check of its target operand, the value discarded: a nil target
+is the nil-dereference panic, any other non-address is `stuck` (`valueAsLoc`). -/
+def targetCheck (tv : GoValue) : Except Stop Unit := do
+  let _ ← valueAsLoc tv
+
+/-- THE ONE TEXT of the five stream-free TARGETED wide operators (`allocNew`, `makeSlice`,
+`makeMap`, `makeChan`, `copySlice`), stated on the operands MINUS the target: the validate phase,
+and a commit that makes the operator's own allocation or element writes and returns the VALUE
+that goes into the target, the store after those writes and the trace so far. `check` runs at
+the position where the arm examines its target — after every other validation in four arms, the
+only validation of `allocNew` — and is the one thing that differs between the two readings of
+this text ([USER] direction 2026-11-28, backlog row 66; before it the machine's arms and the
+value forms were two texts tied by a theorem):
+
+* the machine's arm (`applyStmtOpCore.plan`) runs it at `check := targetCheck tv` and then
+  stores the value into the target (`applyStmtOpCore.targeted`);
+* the value form (`applyStmtOpValueCore.plan`) runs it at `check := pure ()`: no target.
+
+The operators with no target have no arm here and are refused by name. -/
+def applyStmtOpValueCore.planWith (check : Except Stop Unit) (s : Store) (op : StmtOp)
+    (vs : List GoValue) : Except Stop (Commit (GoValue × Store × AccessTrace)) := do
   match op with
   | .allocNew typ =>
       match vs with
-      | [tv, value] => do
-          let loc ← valueAsLoc tv
+      | [value] => do
+          check
           return fun s => do
             let (nloc, s₁) ← Store.alloc ctx s value typ
-            Mem.store ctx s₁ loc (.addr nloc)
+            return (.addr nloc, s₁, [])
       | _ => stuck "malformed allocNew operands"
   | .makeSlice elem hasCap => do
-      let (tv, lenV, capV?) ←
+      let (lenV, capV?) ←
         match vs, hasCap with
-        | [tv, lenV], false => pure (tv, lenV, none)
-        | [tv, lenV, capV], true => pure (tv, lenV, some capV)
+        | [lenV], false => pure (lenV, none)
+        | [lenV, capV], true => pure (lenV, some capV)
         | _, _ => stuck "malformed makeSlice operands"
       let lenValue ← valueAsInt lenV
       let capValue ←
@@ -1779,15 +1793,15 @@ def applyStmtOpCore.plan (s : Store) (op : StmtOp)
       let backing ← buildDefaultArrayValue ctx cap elem
       -- S3: the target's nil check precedes the allocation (a pure reorder —
       -- before S3 the allocation came first and the panic rolled it back).
-      let loc ← valueAsLoc tv
+      check
       return fun s => do
         let (base, s₁) ← Store.alloc ctx s backing (.array cap elem)
-        Mem.store ctx s₁ loc (.slice { base := some base, offset := 0, len, cap })
+        return (.slice { base := some base, offset := 0, len, cap }, s₁, [])
   | .makeMap hasSpace => do
-      let (tv, spaceV?) ←
+      let spaceV? ←
         match vs, hasSpace with
-        | [tv], false => pure (tv, none)
-        | [tv, spaceV], true => pure (tv, some spaceV)
+        | [], false => pure none
+        | [spaceV], true => pure (some spaceV)
         | _, _ => stuck "malformed makeMap operands"
       match spaceV? with
       | none => pure ()
@@ -1815,15 +1829,15 @@ def applyStmtOpCore.plan (s : Store) (op : StmtOp)
       -- S3 (the S0 audit's reachable W arm): the hint-less form arrives
       -- without the target nil check, so the check moved BEFORE the payload
       -- allocation — a pure reorder (the allocation was rolled back on it).
-      let loc ← valueAsLoc tv
+      check
       return fun s => do
         let (base, s₁) := s.allocCell (.mapPayload #[] 0)
-        Mem.store ctx s₁ loc (.map { base := some base })
+        return (.map { base := some base }, s₁, [])
   | .makeChan elem hasCap => do
-      let (tv, capV?) ←
+      let capV? ←
         match vs, hasCap with
-        | [tv], false => pure (tv, none)
-        | [tv, capV], true => pure (tv, some capV)
+        | [], false => pure none
+        | [capV], true => pure (some capV)
         | _, _ => stuck "malformed makeChan operands"
       let capacity ←
         match capV? with
@@ -1848,10 +1862,122 @@ def applyStmtOpCore.plan (s : Store) (op : StmtOp)
             pure size.toNat
       -- S3 (the S0 audit's reachable W arm): as `makeMap` — the cap-less
       -- form's nil check moved before the payload allocation.
-      let loc ← valueAsLoc tv
+      check
       return fun s => do
         let (base, s₁) := s.allocCell (.chanPayload #[] capacity false)
-        Mem.store ctx s₁ loc (.chan { base := some base })
+        return (.chan { base := some base }, s₁, [])
+  | .copySlice =>
+      match vs with
+      | [dstV, srcV] => do
+          let dstSlice ← valueAsSlice dstV
+          let srcSlice ← valueAsSlice srcV
+          validateSlice dstSlice
+          validateSlice srcSlice
+          let count := Nat.min dstSlice.len srcSlice.len
+          -- `count` element reads from the source run, `count` element
+          -- writes into the destination run, the count the VALUE
+          -- (the machine stores it into the target) — each an emitting operation (a nil base is admitted
+          -- only at length 0, where `count = 0`).
+          let (values, trR) ← Mem.loadRun ctx s srcSlice count
+          -- S3: the count target's nil check precedes the element writes (a
+          -- pure reorder — before S3 it followed them and rolled them back).
+          check
+          return fun s => do
+            let (current, trW) ← Mem.storeRun ctx s dstSlice 0 values
+            return (.int (Int.ofNat count), current, trR ++ trW)
+      | _ => stuck "malformed copySlice operands"
+  -- The two stream-consulting heads live in `applyStmtOpValue.planWith`, as the machine's live
+  -- in `applyStmtOp.plan`: the same refusal the machine's core gives, by the same class.
+  | .appendSlice _ =>
+      throw (.internal "applyStmtOpValueCore: appendSlice dispatches through applyStmtOpValue")
+  | .randIntn =>
+      throw (.internal "applyStmtOpValueCore: randIntn dispatches through applyStmtOpValue")
+  | .mapAssign _ _ | .mapDelete _ | .clearMap | .clearSlice _ | .sortSlice _ | .print _ =>
+      stuck s!"the wide operator {repr op} stores into no target: it has no value form"
+
+/-- The value form of the five stream-free targeted arms of `applyStmtOpCore.plan`: their one
+text (`applyStmtOpValueCore.planWith`) with no target to check. -/
+def applyStmtOpValueCore.plan (s : Store) (op : StmtOp)
+    (vs : List GoValue) : Except Stop (Commit (GoValue × Store × AccessTrace)) :=
+  applyStmtOpValueCore.planWith ctx (pure ()) s op vs
+
+/-- The store a stream-free value form leaves out, on one result: write the value into the
+target, the write's trace appended to the operator's. `Mem.store` normalizes at the target
+cell's declared type and can refuse. -/
+def storeValueCore (loc : Loc) (r : GoValue × Store × AccessTrace) :
+    Except Stop (Store × AccessTrace) :=
+  (fun w => (w.1, r.2.2 ++ w.2)) <$> Mem.store ctx r.2.1 loc r.1
+
+/-- `storeValueCore` after a value form's commit. -/
+def storeValueCoreInto (loc : Loc) (c : Commit (GoValue × Store × AccessTrace)) :
+    Commit (Store × AccessTrace) := fun s =>
+  c s >>= storeValueCore ctx loc
+
+/-- A targeted stream-free wide operator FROM its value form: the value plan `p` — already run
+with this target's check at the arm's own position, so a bad target has refused inside it — then
+the target's location and the commit that ends with the store into it. -/
+def applyStmtOpCore.targeted (tv : GoValue)
+    (p : Except Stop (Commit (GoValue × Store × AccessTrace))) :
+    Except Stop (Commit (Store × AccessTrace)) := do
+  let c ← p
+  let loc ← valueAsLoc tv
+  return storeValueCoreInto ctx loc c
+
+/-- The choices-FREE core of `applyStmtOp`: every wide-op arm except
+`appendSlice` (whose spill path consumes a capacity choice; its arm HERE
+is an unreachable fail-closed `.internal` — real dispatch happens in the
+wrapper, and the wrapper never routes `appendSlice` here). Extracted at
+the sem-adequacy arc's notions slice (2026-08-03) so that
+choices-obliviousness of wide-op success is TRUE BY CONSTRUCTION — the
+correspondence kit's `∀ choices` lemmas dispatch through this core rather
+than a per-arm congruence bash. Arms are verbatim from the old
+`applyStmtOp` minus the trailing `choices` threading.
+
+C1 S3 (cost B): THE VALIDATE PHASE. Every arm reads, checks and panics in
+its original order, then returns its COMMIT (`Commit`, the seam docstring
+above) — the allocations and the emitting writes, none of which can panic
+(`applyStmtOpCore_commit_noPanic`). Three arms reorder a PURE nil-target
+check ahead of an allocation or an element run it used to follow
+(`makeSlice`, `makeMap`, `makeChan`, `copySlice` — the S0 audit's W arms):
+the observable is unchanged, because the delivery rolled those writes back
+on that panic. The composed `applyStmtOpCore` (below) is the relation's.
+
+THE FIVE TARGETED ARMS (`allocNew`, `makeSlice`, `makeMap`, `makeChan`,
+`copySlice`) have their text in `applyStmtOpValueCore.planWith` (above) since
+2026-11-28: the arm takes the target off the head of the operand list, runs
+that text with the target's check at the arm's own position, and ends with the
+store into the target (`applyStmtOpCore.targeted`). The plan is the one it was:
+the same refusals and panics in the same order, the same commit
+(`docs/evidence/2026-11-28_wide-single-source/` has the equation with the
+former text). An empty operand list is the arm's arity refusal, as before.
+-/
+def applyStmtOpCore.plan (s : Store) (op : StmtOp)
+    (vs : List GoValue) : Except Stop (Commit (Store × AccessTrace)) := do
+  match op with
+  | .allocNew typ =>
+      match vs with
+      | tv :: vs =>
+          applyStmtOpCore.targeted ctx tv
+            (applyStmtOpValueCore.planWith ctx (targetCheck tv) s (.allocNew typ) vs)
+      | [] => stuck "malformed allocNew operands"
+  | .makeSlice elem hasCap =>
+      match vs with
+      | tv :: vs =>
+          applyStmtOpCore.targeted ctx tv
+            (applyStmtOpValueCore.planWith ctx (targetCheck tv) s (.makeSlice elem hasCap) vs)
+      | [] => stuck "malformed makeSlice operands"
+  | .makeMap hasSpace =>
+      match vs with
+      | tv :: vs =>
+          applyStmtOpCore.targeted ctx tv
+            (applyStmtOpValueCore.planWith ctx (targetCheck tv) s (.makeMap hasSpace) vs)
+      | [] => stuck "malformed makeMap operands"
+  | .makeChan elem hasCap =>
+      match vs with
+      | tv :: vs =>
+          applyStmtOpCore.targeted ctx tv
+            (applyStmtOpValueCore.planWith ctx (targetCheck tv) s (.makeChan elem hasCap) vs)
+      | [] => stuck "malformed makeChan operands"
   | .mapAssign keyTy valueTy =>
       match vs with
       | [baseV, keyV, valueV] => mapAssignValue.plan ctx s keyTy valueTy baseV keyV valueV
@@ -1949,25 +2075,10 @@ def applyStmtOpCore.plan (s : Store) (op : StmtOp)
       | _ => stuck "malformed sortSlice operands"
   | .copySlice =>
       match vs with
-      | [tv, dstV, srcV] => do
-          let dstSlice ← valueAsSlice dstV
-          let srcSlice ← valueAsSlice srcV
-          validateSlice dstSlice
-          validateSlice srcSlice
-          let count := Nat.min dstSlice.len srcSlice.len
-          -- `count` element reads from the source run, `count` element
-          -- writes into the destination run, then the count into the
-          -- target — each an emitting operation (a nil base is admitted
-          -- only at length 0, where `count = 0`).
-          let (values, trR) ← Mem.loadRun ctx s srcSlice count
-          -- S3: the count target's nil check precedes the element writes (a
-          -- pure reorder — before S3 it followed them and rolled them back).
-          let tloc ← valueAsLoc tv
-          return fun s => do
-            let (current, trW) ← Mem.storeRun ctx s dstSlice 0 values
-            let (s', trT) ← Mem.store ctx current tloc (.int (Int.ofNat count))
-            return (s', trR ++ trW ++ trT)
-      | _ => stuck "malformed copySlice operands"
+      | tv :: vs =>
+          applyStmtOpCore.targeted ctx tv
+            (applyStmtOpValueCore.planWith ctx (targetCheck tv) s (.copySlice) vs)
+      | [] => stuck "malformed copySlice operands"
   | .print newline =>
       -- VALIDATE only (refusals name the kind). The bytes are the step
       -- label's `out` (`stmtOpOut`, the same `renderPrint`), which the pool
@@ -2036,39 +2147,37 @@ theorem one_lt_appendSpillWidth (oldCap newLen : Nat) :
   Choices.consumeAtE_of_lt (one_lt_appendSpillWidth oldCap newLen)
 
 variable (ctx)
-/-- Apply a wide statement's head to its evaluated operands (`nt` leading
-target addresses, then values). One state-update step. `appendSlice`'s
-spill path consumes a capacity choice — the second nondeterministic point
-— and is the ONLY arm that touches the stream; everything else dispatches
-to the choices-free `applyStmtOpCore`.
-
-C1 S3 (cost B): THE VALIDATE PHASE (the seam docstring at `Commit`); the
-spill's capacity consult happens here, before the seam, so the commit is
-the fresh backing's allocation and the header write and consumes nothing.
-The composed `applyStmtOp` (below) is the relation's. -/
-def applyStmtOp.plan (s : Store) (choices : Choices) (op : StmtOp) (_nt : Nat)
-    (vs : List GoValue) : Except Stop (Commit (Store × Choices × List PickRecord × AccessTrace)) := do
+/-- THE ONE TEXT of the seven TARGETED wide operators, on the operands MINUS the target: the two
+stream-consulting heads `appendSlice` (in place and spilling) and `randIntn` here, the five
+stream-free ones through `applyStmtOpValueCore.planWith`. The commit performs the operator's own
+writes and returns the VALUE that goes into the target, the store after those writes, and the
+stream, picks and trace as they stand before the store into the target. `check` runs where the
+arm examines its target — `appendSlice`: after the appended elements are read and before the
+spill's validations and consult; `randIntn`: first — and is `targetCheck tv` in the machine's
+reading (`applyStmtOp.plan`), `pure ()` in the value form's (`applyStmtOpValue.plan`). -/
+def applyStmtOpValue.planWith (check : Except Stop Unit) (s : Store) (choices : Choices)
+    (op : StmtOp) (_nt : Nat) (vs : List GoValue) :
+    Except Stop (Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)) := do
   match op with
   | .appendSlice elem =>
       match vs with
-      | [tv, sliceV, elemsV] => do
+      | [sliceV, elemsV] => do
           let slice ← valueAsSlice sliceV
           let elems ← valueAsSlice elemsV
           validateSlice slice
           validateSlice elems
           let (elemValues, trE) ← Mem.loadSlice ctx s elems
           let newLen := slice.len + elemValues.size
-          let tloc ← valueAsLoc tv
+          check
           if newLen <= slice.cap then
             -- In place: the appended elements are written into the backing's
-            -- cells [len, newLen) (one emitting write each), then the header.
+            -- cells [len, newLen) (one emitting write each); the header is the value.
             -- (`Mem.storeRun`: a nil base admits only the empty run — the
             -- former «cannot append … into nil slice in place» refusal was
             -- unreachable under `validateSlice`, C1 S2a record.)
-            return Commit.withStream choices [] fun s => do
+            return Commit.valueWithStream choices [] fun s => do
               let (current, trW) ← Mem.storeRun ctx s slice slice.len elemValues.toList
-              let (s', trT) ← Mem.store ctx current tloc (.slice { slice with len := newLen })
-              return (s', trE ++ trW ++ trT)
+              return (.slice { slice with len := newLen }, current, trE ++ trW)
           else
             -- gc's `growslice` refusals (runtime/slice.go:191–252; R16
             -- pin, t5-maxalloc 2026-09-02): the new length overflowing
@@ -2123,18 +2232,17 @@ def applyStmtOp.plan (s : Store) (choices : Choices) (op : StmtOp) (_nt : Nat)
             -- untouched.
             appendSpillFootprintCheck ctx elem newLen newCap
             let backing ← buildAppendBackingValue ctx elem oldValues elemValues newCap
-            return Commit.withStream choices ps fun s => do
+            return Commit.valueWithStream choices ps fun s => do
               let (base, current) ← Store.alloc ctx s backing (.array newCap elem)
               -- Spill: the old elements were read out above; the new backing
-              -- is FRESH (no access — the malloc convention); the header write.
-              let (s', trT) ← Mem.store ctx current tloc
-                (.slice { base := some base, offset := 0, len := newLen, cap := newCap })
-              return (s', trE ++ trO ++ trT)
+              -- is FRESH (no access — the malloc convention); the header is the value.
+              return (.slice { base := some base, offset := 0, len := newLen, cap := newCap },
+                current, trE ++ trO)
       | _ => stuck "malformed appendSlice operands"
   -- THE `[0, n)` DRAW (`Stmt.randIntn`, window unit 5b, 2026-09-30 — the
   -- envelope statement is that constructor's docstring): ONE `intn` consult
-  -- at bound `n` EXACTLY, the pick stored into the target as an `int` (or
-  -- discarded, `nt = 0`); `n = 1` is a bound-1 consult and pops nothing
+  -- at bound `n` EXACTLY, the pick the VALUE, an `int` (the machine stores it
+  -- into the target, or discards it, `nt = 0`); `n = 1` is a bound-1 consult and pops nothing
   -- (`Choices.consumeAtE_le_one`). A bound `≤ 0` is `stuck` BY NAME: for a
   -- decoded program the lowering's guard (`if n <= 0 { panic("invalid
   -- argument to Intn") }`, the callee's own text) has already raised the
@@ -2142,25 +2250,108 @@ def applyStmtOp.plan (s : Store) (choices : Choices) (op : StmtOp) (_nt : Nat)
   -- bypassed (a forged wire), and a `.panic` from this arm would be
   -- delivered as a `runtime.Error` box, the WRONG payload class. The consult
   -- happens in the VALIDATE phase (before the seam, like the spill's); the
-  -- commit is the one header store and consumes nothing.
+  -- commit consumes nothing.
   | .randIntn =>
       match vs with
-      | [tv, .int n .int] => do
-          let tloc ← valueAsLoc tv
+      | [.int n .int] => do
+          check
           if n < 1 then
             stuck s!"rand-intn: bound {n} ≤ 0 reached the draw (the lowering's guard was bypassed — forged wire)"
           else
             let (pick, choices, ps) := Choices.consumeAtE .intn n.toNat choices
-            return Commit.withStream choices ps fun s => do
-              let (s', trT) ← Mem.store ctx s tloc (.int pick .int)
-              return (s', trT)
-      | [.int n .int] =>
-          if n < 1 then
-            stuck s!"rand-intn: bound {n} ≤ 0 reached the draw (the lowering's guard was bypassed — forged wire)"
-          else
-            let (_, choices, ps) := Choices.consumeAtE .intn n.toNat choices
-            return Commit.withStream choices ps fun s => return (s, [])
+            return Commit.valueWithStream choices ps fun s => return (.int pick .int, s, [])
       | _ => stuck "malformed rand-intn operands (expected [target address,] an int bound)"
+  | op => do
+      let c ← applyStmtOpValueCore.planWith ctx check s op vs
+      return Commit.valueWithStream choices [] c
+
+/-- **The value form of `applyStmtOp.plan`** for the seven targeted arms: their one text
+(`applyStmtOpValue.planWith`) with no target to check. The operands are the machine's MINUS the
+target; the commit performs the operator's own writes and returns the value the machine stores
+into the target, the store after those writes, and the stream, picks and trace exactly as the
+machine threads them up to that store. -/
+def applyStmtOpValue.plan (s : Store) (choices : Choices) (op : StmtOp) (nt : Nat)
+    (vs : List GoValue) :
+    Except Stop (Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)) :=
+  applyStmtOpValue.planWith ctx (pure ()) s choices op nt vs
+
+@[inherit_doc applyStmtOpValue.plan]
+def applyStmtOpValue (s : Store) (choices : Choices) (op : StmtOp) (nt : Nat)
+    (vs : List GoValue) :
+    Except Stop (GoValue × Store × Choices × List PickRecord × AccessTrace) := do
+  let c ← applyStmtOpValue.plan ctx s choices op nt vs
+  c s
+
+/-- The store a value form leaves out, on one result: write the value into the target, the
+write's trace appended to the operator's. `Mem.store` normalizes at the target cell's declared
+type and can refuse. -/
+def storeValue (loc : Loc)
+    (r : GoValue × Store × Choices × List PickRecord × AccessTrace) :
+    Except Stop (Store × Choices × List PickRecord × AccessTrace) :=
+  -- Projections, not a tuple pattern, so this definition mints no matcher of its own. (The
+  -- plans above still reach auto-generated matchers, as every pattern-matching definition of
+  -- the machine does; a consumer comparing across a pin sees those by name.)
+  (fun w => (w.1, r.2.2.1, r.2.2.2.1, r.2.2.2.2 ++ w.2)) <$> Mem.store ctx r.2.1 loc r.1
+
+/-- `storeValue` after a value form's commit. -/
+def storeValueInto (loc : Loc)
+    (c : Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)) :
+    Commit (Store × Choices × List PickRecord × AccessTrace) := fun s =>
+  c s >>= storeValue ctx loc
+
+/-- A value form's commit with its value dropped: the untargeted `randIntn`, whose draw is made
+and discarded. -/
+def dropValue (c : Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)) :
+    Commit (Store × Choices × List PickRecord × AccessTrace) := fun s =>
+  (fun r => r.2) <$> c s
+
+/-- A targeted stream-consulting wide operator FROM its value form (`applyStmtOpCore.targeted`'s
+stream-threading twin): the value plan, run with this target's check, then the target's location
+and the commit that ends with the store into it. -/
+def applyStmtOp.targeted (tv : GoValue)
+    (p : Except Stop (Commit (GoValue × Store × Choices × List PickRecord × AccessTrace))) :
+    Except Stop (Commit (Store × Choices × List PickRecord × AccessTrace)) := do
+  let c ← p
+  let loc ← valueAsLoc tv
+  return storeValueInto ctx loc c
+
+/-- Apply a wide statement's head to its evaluated operands (`nt` leading
+target addresses, then values). One state-update step. `appendSlice`'s
+spill path consumes a capacity choice — the second nondeterministic point
+— and `randIntn` makes its draw; these two are the only arms that touch the
+stream, and everything else dispatches to the choices-free `applyStmtOpCore`.
+
+C1 S3 (cost B): THE VALIDATE PHASE (the seam docstring at `Commit`); the
+spill's capacity consult happens here, before the seam, so the commit is
+the fresh backing's allocation and the header write and consumes nothing.
+The composed `applyStmtOp` (below) is the relation's.
+
+`appendSlice` and `randIntn` have their text in `applyStmtOpValue.planWith`
+(above) since 2026-11-28, as the core's five targeted arms have theirs in
+`applyStmtOpValueCore.planWith`: the arm runs it with the target's check and
+ends with the store into the target (`applyStmtOp.targeted`); `randIntn` on
+`[bound]` alone is the value form with its value dropped. -/
+def applyStmtOp.plan (s : Store) (choices : Choices) (op : StmtOp) (_nt : Nat)
+    (vs : List GoValue) : Except Stop (Commit (Store × Choices × List PickRecord × AccessTrace)) := do
+  match op with
+  -- The two stream-consulting targeted heads: their text is the value form's
+  -- (`applyStmtOpValue.planWith`), run with the target's check and followed by the store.
+  | .appendSlice elem =>
+      match vs with
+      | tv :: vs =>
+          applyStmtOp.targeted ctx tv
+            (applyStmtOpValue.planWith ctx (targetCheck tv) s choices (.appendSlice elem) _nt vs)
+      | [] => stuck "malformed appendSlice operands"
+  -- `randIntn` has two forms: `[bound]`, the draw made and discarded (the value form as it is,
+  -- its value dropped), and `[target, bound]`.
+  | .randIntn =>
+      match vs with
+      | [.int n .int] =>
+          dropValue <$> applyStmtOpValue.plan ctx s choices .randIntn _nt [.int n .int]
+      | tv :: vs =>
+          applyStmtOp.targeted ctx tv
+            (applyStmtOpValue.planWith ctx (targetCheck tv) s choices .randIntn _nt vs)
+      | [] => stuck "malformed rand-intn operands (expected [target address,] an int bound)"
   | op => do
       let c ← applyStmtOpCore.plan ctx s op vs
       return Commit.withStream choices [] c

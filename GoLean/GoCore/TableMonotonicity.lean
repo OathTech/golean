@@ -619,8 +619,37 @@ theorem buildDefaultArrayValue_eq (h : a.tablesFree = b.tablesFree) : @buildDefa
 theorem mapAssignValue_plan_eq (h : a.tablesFree = b.tablesFree) : @mapAssignValue.plan a = @mapAssignValue.plan b := by
   delta mapAssignValue.plan; simp only [normalizeValueForTy_eq h, mapEntryIndex?_eq h]
 
+/-! The targeted wide operators: their one text (`…planWith`), the store into the target, and the
+machine's plans over them. -/
+
+theorem applyStmtOpValueCore_planWith_eq (h : a.tablesFree = b.tablesFree) :
+    @applyStmtOpValueCore.planWith a = @applyStmtOpValueCore.planWith b := by
+  delta applyStmtOpValueCore.planWith
+  simp only [types_eq h, Mem_loadRun_eq h, Mem_storeRun_eq h, Store_alloc_eq h,
+    buildDefaultArrayValue_eq h]
+
+theorem applyStmtOpValueCore_plan_eq (h : a.tablesFree = b.tablesFree) :
+    @applyStmtOpValueCore.plan a = @applyStmtOpValueCore.plan b := by
+  delta applyStmtOpValueCore.plan
+  simp only [applyStmtOpValueCore_planWith_eq h]
+
+theorem storeValueCore_eq (h : a.tablesFree = b.tablesFree) :
+    @storeValueCore a = @storeValueCore b := by
+  delta storeValueCore
+  simp only [Mem_store_eq h]
+
+theorem storeValueCoreInto_eq (h : a.tablesFree = b.tablesFree) :
+    @storeValueCoreInto a = @storeValueCoreInto b := by
+  delta storeValueCoreInto
+  simp only [storeValueCore_eq h]
+
+theorem applyStmtOpCore_targeted_eq (h : a.tablesFree = b.tablesFree) :
+    @applyStmtOpCore.targeted a = @applyStmtOpCore.targeted b := by
+  delta applyStmtOpCore.targeted
+  simp only [storeValueCoreInto_eq h]
+
 theorem applyStmtOpCore_plan_eq (h : a.tablesFree = b.tablesFree) : @applyStmtOpCore.plan a = @applyStmtOpCore.plan b := by
-  delta applyStmtOpCore.plan; simp only [types_eq h, Mem_loadRun_eq h, Mem_loadSlice_eq h, Mem_store_eq h, Mem_storeRun_eq h, normalizeValueForTy_eq h, Store_alloc_eq h, defaultValue_eq h, checkKeyHashable_eq h, mapEntryIndex?_eq h, buildDefaultArrayValue_eq h, mapAssignValue_plan_eq h]
+  delta applyStmtOpCore.plan; simp only [Mem_loadSlice_eq h, Mem_storeRun_eq h, normalizeValueForTy_eq h, defaultValue_eq h, checkKeyHashable_eq h, mapEntryIndex?_eq h, mapAssignValue_plan_eq h, applyStmtOpValueCore_planWith_eq h, applyStmtOpCore_targeted_eq h]
 
 theorem buildAppendBackingValue_free (c : ProgramCtx) : @buildAppendBackingValue c = @buildAppendBackingValue c.tablesFree := rfl
 theorem buildAppendBackingValue_eq (h : a.tablesFree = b.tablesFree) : @buildAppendBackingValue a = @buildAppendBackingValue b := by
@@ -630,8 +659,38 @@ theorem appendSpillFootprintCheck_free (c : ProgramCtx) : @appendSpillFootprintC
 theorem appendSpillFootprintCheck_eq (h : a.tablesFree = b.tablesFree) : @appendSpillFootprintCheck a = @appendSpillFootprintCheck b := by
   rw [appendSpillFootprintCheck_free a, appendSpillFootprintCheck_free b, h]
 
+theorem applyStmtOpValue_planWith_eq (h : a.tablesFree = b.tablesFree) :
+    @applyStmtOpValue.planWith a = @applyStmtOpValue.planWith b := by
+  delta applyStmtOpValue.planWith
+  simp only [types_eq h, Mem_loadSlice_eq h, Mem_storeRun_eq h, Store_alloc_eq h,
+    applyStmtOpValueCore_planWith_eq h, buildAppendBackingValue_eq h, appendSpillFootprintCheck_eq h]
+
+theorem applyStmtOpValue_plan_eq (h : a.tablesFree = b.tablesFree) :
+    @applyStmtOpValue.plan a = @applyStmtOpValue.plan b := by
+  delta applyStmtOpValue.plan
+  simp only [applyStmtOpValue_planWith_eq h]
+
+theorem applyStmtOpValue_eq (h : a.tablesFree = b.tablesFree) :
+    @applyStmtOpValue a = @applyStmtOpValue b := by
+  delta applyStmtOpValue
+  simp only [applyStmtOpValue_plan_eq h]
+
+theorem storeValue_eq (h : a.tablesFree = b.tablesFree) : @storeValue a = @storeValue b := by
+  delta storeValue
+  simp only [Mem_store_eq h]
+
+theorem storeValueInto_eq (h : a.tablesFree = b.tablesFree) :
+    @storeValueInto a = @storeValueInto b := by
+  delta storeValueInto
+  simp only [storeValue_eq h]
+
+theorem applyStmtOp_targeted_eq (h : a.tablesFree = b.tablesFree) :
+    @applyStmtOp.targeted a = @applyStmtOp.targeted b := by
+  delta applyStmtOp.targeted
+  simp only [storeValueInto_eq h]
+
 theorem applyStmtOp_plan_eq (h : a.tablesFree = b.tablesFree) : @applyStmtOp.plan a = @applyStmtOp.plan b := by
-  delta applyStmtOp.plan; simp only [types_eq h, Mem_loadSlice_eq h, Mem_store_eq h, Mem_storeRun_eq h, Store_alloc_eq h, applyStmtOpCore_plan_eq h, buildAppendBackingValue_eq h, appendSpillFootprintCheck_eq h]
+  delta applyStmtOp.plan; simp only [applyStmtOpCore_plan_eq h, applyStmtOpValue_planWith_eq h, applyStmtOpValue_plan_eq h, applyStmtOp_targeted_eq h]
 
 theorem buildStructFields_eq_app (h : a.tablesFree = b.tablesFree) (fs : List FieldDef) (vs : List GoValue) :
     buildStructFields a fs vs = buildStructFields b fs vs := by

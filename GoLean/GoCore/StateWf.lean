@@ -5861,45 +5861,41 @@ theorem storeTarget_pres {σ : Store} {r : TargetRef} {v : GoValue}
     simp only [mapAssignValue, bind_eq_ok]
     exact ⟨c, hplan, h⟩
 
-theorem applyStmtOpCore_wf {σ : Store} {op : StmtOp}
-    {vs : List GoValue} {σ' : Store} {tr : AccessTrace}
+/-- The value form's half of a targeted stream-free wide operator (the one text,
+`applyStmtOpValueCore.planWith`, at ANY target check): its commit preserves well-formedness and
+returns a value bounded by the store it leaves. -/
+theorem applyStmtOpValueCore_planWith_wf {check : Except Stop Unit} {σ : Store} {op : StmtOp}
+    {vs : List GoValue} {c : Commit (GoValue × Store × AccessTrace)} {v : GoValue} {σ₁ : Store}
+    {tr : AccessTrace}
     (hw : StateWf ctx σ) (hvs : goValueListSup vs ≤ σ.nextAddr)
-    (h : applyStmtOpCore ctx σ op vs = .ok (σ', tr)) :
-    StmtOpPres ctx σ σ' := by
+    (hplan : applyStmtOpValueCore.planWith ctx check σ op vs = .ok c)
+    (h : c σ = .ok (v, σ₁, tr)) :
+    StmtOpPres ctx σ σ₁ ∧ GoValue.locSup v ≤ σ₁.nextAddr := by
   have hheap := hw.heap_le
-  -- C1 S3: the composed apply is its VALIDATE phase's COMMIT run on `σ`
-  -- (`bind_eq_ok`); each arm decomposes the phase (`hplan`), then the
-  -- commit (`h`, beta-reduced), and closes as it did before the split.
-  unfold applyStmtOpCore at h
-  simp only [bind_eq_ok] at h
-  obtain ⟨c, hplan, h⟩ := h
-  rw [applyStmtOpCore.plan.eq_def] at hplan
+  rw [applyStmtOpValueCore.planWith.eq_def] at hplan
   split at hplan
   · -- allocNew
     rename_i typ
     split at hplan
-    · rename_i tv value
+    · rename_i value
       simp only [goValueListSup] at hvs
       simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
-      obtain ⟨loc, hloc, rfl⟩ := hplan
-      have hlocb := valueAsLoc_locSup hloc
+      obtain ⟨_, _, rfl⟩ := hplan
       try dsimp only at h
       simp only [bind_eq_ok] at h
       obtain ⟨⟨nloc, σa⟩, halloc, h⟩ := h
       try dsimp only at h
+      simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
       obtain ⟨w1, w2, w3⟩ := alloc_wf hw (by omega) halloc
-      obtain ⟨d1, d2, _⟩ := alloc_shape halloc
-      refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-      refine Mem.store_pres w1 (by omega) ?_ h
-      show Loc.locSup nloc ≤ σa.nextAddr
-      exact w2
+      exact ⟨⟨w1, by omega⟩, w2⟩
     · simp at hplan
   · -- makeSlice
     rename_i elem hasCap
     split at hplan
     all_goals try (simp [Bind.bind, Except.bind] at hplan; done)
     · -- no explicit cap
-      rename_i tv lenV
+      rename_i lenV
       simp only [goValueListSup] at hvs
       simp only [pure_bind] at hplan
       simp only [bind_eq_ok, pure_eq_ok] at hplan
@@ -5919,25 +5915,24 @@ theorem applyStmtOpCore_wf {σ : Store} {op : StmtOp}
         split at hplan
         · simp [Bind.bind, Except.bind] at hplan
         simp only [bind_eq_ok, Except.ok.injEq] at hplan
-        obtain ⟨backing, hbacking, loc, hloc, rfl⟩ := hplan
+        obtain ⟨backing, hbacking, _, _, rfl⟩ := hplan
         have hb0 := buildDefaultArrayValue_locSup hbacking
-        have hlocb := valueAsLoc_locSup hloc
         try dsimp only at h
         simp only [bind_eq_ok] at h
         obtain ⟨⟨base, σa⟩, halloc, h⟩ := h
         try dsimp only at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
         obtain ⟨w1, w2, w3⟩ := alloc_wf hw (by omega) halloc
-        obtain ⟨d1, d2, _⟩ := alloc_shape halloc
-        refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-        refine Mem.store_pres w1 (by omega) ?_ h
-        show optLocSup (some base) ≤ σa.nextAddr
-        exact w2
+        exact ⟨⟨w1, by omega⟩, w2⟩
     · -- explicit cap
-      rename_i tv lenV capV
+      rename_i lenV capV
       simp only [goValueListSup] at hvs
       simp only [pure_bind] at hplan
       simp only [bind_eq_ok, pure_eq_ok] at hplan
       obtain ⟨lenValue, hlenV, capValue, hcapV, elemSize, hsz, hplan⟩ := hplan
+      -- The R16 refusal (makeslice len/cap out of range) precedes the
+      -- allocation: both panic branches are errors, never `.ok`.
       split at hplan
       · split at hplan <;> simp [Bind.bind, Except.bind] at hplan
       · -- The materialization budget (`sliceCapBudget`, BUG-090) precedes
@@ -5951,86 +5946,67 @@ theorem applyStmtOpCore_wf {σ : Store} {op : StmtOp}
         split at hplan
         · simp [Bind.bind, Except.bind] at hplan
         simp only [bind_eq_ok, Except.ok.injEq] at hplan
-        obtain ⟨backing, hbacking, loc, hloc, rfl⟩ := hplan
+        obtain ⟨backing, hbacking, _, _, rfl⟩ := hplan
         have hb0 := buildDefaultArrayValue_locSup hbacking
-        have hlocb := valueAsLoc_locSup hloc
         try dsimp only at h
         simp only [bind_eq_ok] at h
         obtain ⟨⟨base, σa⟩, halloc, h⟩ := h
         try dsimp only at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
         obtain ⟨w1, w2, w3⟩ := alloc_wf hw (by omega) halloc
-        obtain ⟨d1, d2, _⟩ := alloc_shape halloc
-        refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-        refine Mem.store_pres w1 (by omega) ?_ h
-        show optLocSup (some base) ≤ σa.nextAddr
-        exact w2
+        exact ⟨⟨w1, by omega⟩, w2⟩
   · -- makeMap
     rename_i hasSpace
     split at hplan
     all_goals try (simp [Bind.bind, Except.bind] at hplan; done)
     · -- no space hint
-      rename_i tv
-      simp only [goValueListSup] at hvs
       simp only [pure_bind] at hplan
       simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
-      obtain ⟨loc, hloc, rfl⟩ := hplan
-      have hlocb := valueAsLoc_locSup hloc
+      obtain ⟨_, _, rfl⟩ := hplan
       try dsimp only at h
       cases halloc : σ.allocCell (.mapPayload #[] 0) with
-      | mk base s₁ =>
+      | mk base σa =>
         rw [halloc] at h
         try dsimp only at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
         obtain ⟨w1, w2, w3⟩ := allocCell_wf hw
           (by simp [HeapCell.locSup, goValueEntriesSup]) halloc rfl
-        obtain ⟨d1, d2, _⟩ := allocCell_shape halloc
-        refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-        refine Mem.store_pres w1 (by omega) ?_ h
-        show optLocSup (some base) ≤ s₁.nextAddr
-        exact w2
+        exact ⟨⟨w1, by omega⟩, w2⟩
     · -- with space hint
-      rename_i tv spaceV
-      simp only [goValueListSup] at hvs
       simp only [pure_bind] at hplan
       simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
-      obtain ⟨sz, hsz, loc, hloc, rfl⟩ := hplan
-      have hlocb := valueAsLoc_locSup hloc
+      obtain ⟨sz, hsz, _, _, rfl⟩ := hplan
       try dsimp only at h
       cases halloc : σ.allocCell (.mapPayload #[] 0) with
-      | mk base s₁ =>
+      | mk base σa =>
         rw [halloc] at h
         try dsimp only at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
         obtain ⟨w1, w2, w3⟩ := allocCell_wf hw
           (by simp [HeapCell.locSup, goValueEntriesSup]) halloc rfl
-        obtain ⟨d1, d2, _⟩ := allocCell_shape halloc
-        refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-        refine Mem.store_pres w1 (by omega) ?_ h
-        show optLocSup (some base) ≤ s₁.nextAddr
-        exact w2
+        exact ⟨⟨w1, by omega⟩, w2⟩
   · -- makeChan
     rename_i elem hasCap
     split at hplan
     · -- no cap: capacity 0
-      rename_i tv
-      simp only [goValueListSup] at hvs
       simp only [pure_bind] at hplan
       simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
-      obtain ⟨loc, hloc, rfl⟩ := hplan
-      have hlocb := valueAsLoc_locSup hloc
+      obtain ⟨_, _, rfl⟩ := hplan
       try dsimp only at h
       cases halloc : σ.allocCell (.chanPayload #[] 0 false) with
       | mk base σa =>
         rw [halloc] at h
         try dsimp only at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
         obtain ⟨w1, w2, w3⟩ := allocCell_wf hw
           (by simp [HeapCell.locSup, goValueListSup]) halloc rfl
-        obtain ⟨d1, d2, _⟩ := allocCell_shape halloc
-        refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-        refine Mem.store_pres w1 (by omega) ?_ h
-        show optLocSup (some base) ≤ σa.nextAddr
-        exact w2
+        exact ⟨⟨w1, by omega⟩, w2⟩
     · -- explicit cap
-      rename_i tv capV
-      simp only [goValueListSup] at hvs
+      rename_i capV
       simp only [pure_bind] at hplan
       simp only [bind_eq_ok, pure_eq_ok] at hplan
       obtain ⟨size, hsize, elemSize, hsz, hplan⟩ := hplan
@@ -6039,21 +6015,106 @@ theorem applyStmtOpCore_wf {σ : Store} {op : StmtOp}
       split at hplan
       · simp [Bind.bind, Except.bind] at hplan
       · simp only [bind_eq_ok, Except.ok.injEq] at hplan
-        obtain ⟨loc, hloc, rfl⟩ := hplan
-        have hlocb := valueAsLoc_locSup hloc
+        obtain ⟨_, _, rfl⟩ := hplan
         try dsimp only at h
         cases halloc : σ.allocCell (.chanPayload #[] size.toNat false) with
         | mk base σa =>
           rw [halloc] at h
           try dsimp only at h
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
           obtain ⟨w1, w2, w3⟩ := allocCell_wf hw
             (by simp [HeapCell.locSup, goValueListSup]) halloc rfl
-          obtain ⟨d1, d2, _⟩ := allocCell_shape halloc
-          refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-          refine Mem.store_pres w1 (by omega) ?_ h
-          show optLocSup (some base) ≤ σa.nextAddr
-          exact w2
+          exact ⟨⟨w1, by omega⟩, w2⟩
     · simp [Bind.bind, Except.bind] at hplan
+  · -- copySlice: the source run read, the destination run written; the count is the value
+    split at hplan
+    · rename_i dstV srcV
+      simp only [goValueListSup] at hvs
+      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
+      obtain ⟨dst, hdst, src, hsrc, _, _, _, _, ⟨values, trR⟩, hread, _, _, rfl⟩ := hplan
+      try dsimp only at h
+      simp only [bind_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
+      obtain ⟨⟨current, trW⟩, hwrite, h⟩ := h
+      simp only at h
+      obtain ⟨rfl, rfl, rfl⟩ := h
+      have hdstb : optLocSup dst.base ≤ σ.nextAddr := by
+        have := valueAsSlice_locSup hdst
+        omega
+      have hvalsb : goValueListSup values ≤ σ.nextAddr :=
+        Nat.le_trans (Mem.loadRun_locSup hread) hheap
+      exact ⟨Mem.storeRun_pres hw hdstb hvalsb hwrite, by simp [GoValue.locSup]⟩
+    · simp at hplan
+  · -- appendSlice: dispatches through applyStmtOpValue
+    simp only [throw, throwThe, MonadExceptOf.throw] at hplan
+    cases hplan
+  · -- randIntn: dispatches through applyStmtOpValue
+    simp only [throw, throwThe, MonadExceptOf.throw] at hplan
+    cases hplan
+  all_goals (simp only [stuck_def] at hplan; cases hplan)
+
+/-- The store that ends a targeted wide operator: a bounded value into a bounded target. -/
+theorem storeValueCore_pres {σ₁ σ' : Store} {loc : Loc} {v : GoValue} {tr₁ tr : AccessTrace}
+    (hw : StateWf ctx σ₁) (hl : Loc.locSup loc ≤ σ₁.nextAddr)
+    (hv : GoValue.locSup v ≤ σ₁.nextAddr)
+    (h : storeValueCore ctx loc (v, σ₁, tr₁) = .ok (σ', tr)) : StmtOpPres ctx σ₁ σ' := by
+  unfold storeValueCore at h
+  cases hst : Mem.store ctx σ₁ loc v with
+  | error e => rw [hst] at h; cases h
+  | ok w =>
+    obtain ⟨σ₂, tr₂⟩ := w
+    rw [hst] at h
+    simp only [Functor.map, Except.map, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    exact Mem.store_pres hw hl hv hst
+
+/-- A targeted stream-free wide operator, from its value form's half and the store. -/
+theorem applyStmtOpCore_targeted_wf {σ : Store} {op : StmtOp} {tv : GoValue}
+    {vs : List GoValue} {c : Commit (Store × AccessTrace)} {σ' : Store} {tr : AccessTrace}
+    (hw : StateWf ctx σ) (hvs : goValueListSup (tv :: vs) ≤ σ.nextAddr)
+    (hplan : applyStmtOpCore.targeted ctx tv
+      (applyStmtOpValueCore.planWith ctx (targetCheck tv) σ op vs) = .ok c)
+    (h : c σ = .ok (σ', tr)) : StmtOpPres ctx σ σ' := by
+  simp only [goValueListSup] at hvs
+  simp only [applyStmtOpCore.targeted, bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
+  obtain ⟨cv, hcv, loc, hloc, rfl⟩ := hplan
+  simp only [storeValueCoreInto, bind_eq_ok] at h
+  obtain ⟨⟨v, σ₁, tr₁⟩, hc, h⟩ := h
+  obtain ⟨hpres, hv⟩ := applyStmtOpValueCore_planWith_wf hw (by omega) hcv hc
+  have hlocb := valueAsLoc_locSup hloc
+  exact StmtOpPres.trans hpres (storeValueCore_pres hpres.1 (by have := hpres.2; omega) hv h)
+
+theorem applyStmtOpCore_wf {σ : Store} {op : StmtOp}
+    {vs : List GoValue} {σ' : Store} {tr : AccessTrace}
+    (hw : StateWf ctx σ) (hvs : goValueListSup vs ≤ σ.nextAddr)
+    (h : applyStmtOpCore ctx σ op vs = .ok (σ', tr)) :
+    StmtOpPres ctx σ σ' := by
+  have hheap := hw.heap_le
+  -- C1 S3: the composed apply is its VALIDATE phase's COMMIT run on `σ`
+  -- (`bind_eq_ok`); each arm decomposes the phase (`hplan`), then the
+  -- commit (`h`, beta-reduced). The five targeted arms are their value
+  -- form's half and the store (`applyStmtOpCore_targeted_wf`).
+  unfold applyStmtOpCore at h
+  simp only [bind_eq_ok] at h
+  obtain ⟨c, hplan, h⟩ := h
+  rw [applyStmtOpCore.plan.eq_def] at hplan
+  split at hplan
+  · -- allocNew
+    split at hplan
+    · exact applyStmtOpCore_targeted_wf hw hvs hplan h
+    · simp at hplan
+  · -- makeSlice
+    split at hplan
+    · exact applyStmtOpCore_targeted_wf hw hvs hplan h
+    · simp at hplan
+  · -- makeMap
+    split at hplan
+    · exact applyStmtOpCore_targeted_wf hw hvs hplan h
+    · simp at hplan
+  · -- makeChan
+    split at hplan
+    · exact applyStmtOpCore_targeted_wf hw hvs hplan h
+    · simp at hplan
   · -- mapAssign
     rename_i keyTy valueTy
     split at hplan
@@ -6169,28 +6230,9 @@ theorem applyStmtOpCore_wf {σ : Store} {op : StmtOp}
         obtain ⟨⟨i, k⟩, -, rfl⟩ := hw'
         exact ⟨i, k, rfl⟩
     · simp at hplan
-  · -- copySlice: the source run read, the destination run written, the count stored
+  · -- copySlice
     split at hplan
-    · rename_i tv dstV srcV
-      simp only [goValueListSup] at hvs
-      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
-      obtain ⟨dst, hdst, src, hsrc, _, _, _, _, ⟨values, trR⟩, hread, tloc, htloc, rfl⟩ := hplan
-      try dsimp only at h
-      simp only [bind_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨⟨current, trW⟩, hwrite, ⟨s', trT⟩, hst, h⟩ := h
-      simp only at h
-      obtain ⟨rfl, rfl⟩ := h
-      have hdstb : optLocSup dst.base ≤ σ.nextAddr := by
-        have := valueAsSlice_locSup hdst
-        omega
-      have hvalsb : goValueListSup values ≤ σ.nextAddr :=
-        Nat.le_trans (Mem.loadRun_locSup hread) hheap
-      have hpres := Mem.storeRun_pres hw hdstb hvalsb hwrite
-      refine StmtOpPres.trans hpres ?_
-      obtain ⟨b1, b2⟩ := hpres
-      refine Mem.store_pres b1 ?_ (by simp [GoValue.locSup]) hst
-      have := valueAsLoc_locSup htloc
-      omega
+    · exact applyStmtOpCore_targeted_wf hw hvs hplan h
     · simp at hplan
   · -- print (stdlib slice 3): validates the operands, state unchanged
     simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
@@ -6206,22 +6248,40 @@ theorem applyStmtOpCore_wf {σ : Store} {op : StmtOp}
     simp only [throw, throwThe, MonadExceptOf.throw] at hplan
     cases hplan
 
-theorem applyStmtOp_wf {σ : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
-    {vs : List GoValue} {σ' : Store} {ch' : Choices} {ps : List PickRecord} {tr : AccessTrace}
+/-- A value commit lifted beside the stream succeeds exactly when the commit does, with the
+stream and picks it was lifted beside. -/
+theorem Commit.valueWithStream_eq_ok {ch ch' : Choices} {ps ps' : List PickRecord}
+    {c : Commit (GoValue × Store × AccessTrace)} {s s' : Store} {v : GoValue} {tr : AccessTrace} :
+    Commit.valueWithStream ch ps c s = .ok (v, s', ch', ps', tr)
+      ↔ c s = .ok (v, s', tr) ∧ ch' = ch ∧ ps' = ps := by
+  unfold Commit.valueWithStream
+  cases c s with
+  | error e => simp [Bind.bind, Except.bind]
+  | ok r =>
+    obtain ⟨v₀, s₀, tr₀⟩ := r
+    simp only [Bind.bind, Except.bind, Pure.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq]
+    constructor
+    · rintro ⟨rfl, rfl, rfl, rfl, rfl⟩; exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    · rintro ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The value form's half of a targeted wide operator (the one text, `applyStmtOpValue.planWith`,
+at ANY target check): its commit preserves well-formedness and returns a value bounded by the
+store it leaves. -/
+theorem applyStmtOpValue_planWith_wf {check : Except Stop Unit} {σ : Store} {ch : Choices}
+    {op : StmtOp} {nt : Nat} {vs : List GoValue}
+    {c : Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)} {v : GoValue}
+    {σ₁ : Store} {ch' : Choices} {ps : List PickRecord} {tr : AccessTrace}
     (hw : StateWf ctx σ) (hvs : goValueListSup vs ≤ σ.nextAddr)
-    (h : applyStmtOp ctx σ ch op nt vs = .ok (σ', ch', ps, tr)) :
-    StmtOpPres ctx σ σ' := by
+    (hplan : applyStmtOpValue.planWith ctx check σ ch op nt vs = .ok c)
+    (h : c σ = .ok (v, σ₁, ch', ps, tr)) :
+    StmtOpPres ctx σ σ₁ ∧ GoValue.locSup v ≤ σ₁.nextAddr := by
   have hheap := hw.heap_le
-  -- C1 S3: the VALIDATE phase (`hplan`), then its COMMIT on `σ` (`h`).
-  unfold applyStmtOp at h
-  simp only [bind_eq_ok] at h
-  obtain ⟨c, hplan, h⟩ := h
-  rw [applyStmtOp.plan.eq_def] at hplan
+  rw [applyStmtOpValue.planWith.eq_def] at hplan
   split at hplan
   · -- appendSlice
     rename_i elem
     split at hplan
-    · rename_i tv sliceV elemsV
+    · rename_i sliceV elemsV
       simp only [goValueListSup] at hvs
       simp only [bind_eq_ok, pure_eq_ok] at hplan
       obtain ⟨slice, hslice, elems, helems, _, _, _, _, ⟨elemValues, trE⟩, helemValues, hplan⟩ := hplan
@@ -6233,26 +6293,20 @@ theorem applyStmtOp_wf {σ : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
         omega
       try dsimp only at hplan
       try simp only [bind_eq_ok] at hplan
-      obtain ⟨tloc, htloc, hplan⟩ := hplan
-      have htlocb : Loc.locSup tloc ≤ σ.nextAddr := by
-        have := valueAsLoc_locSup htloc
-        omega
+      obtain ⟨_, _, hplan⟩ := hplan
       split at hplan
-      · -- in-place path: the element writes (`Mem.storeRun`), then the header write
+      · -- in-place path: the element writes (`Mem.storeRun`); the header is the value
         simp only [Except.ok.injEq] at hplan
         subst hplan
-        try dsimp only at h
-        simp only [Commit.withStream, bind_eq_ok, pure_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨⟨sp, trp⟩, ⟨⟨current, trW⟩, hwrite, ⟨s₂, trT⟩, hst, rfl, rfl⟩, hσ, hch, htr⟩ := h
-        try dsimp only at hσ hch htr
-        subst hσ
+        rw [Commit.valueWithStream_eq_ok] at h
+        obtain ⟨h, -, -⟩ := h
+        simp only [bind_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨⟨current, trW⟩, hwrite, rfl, rfl, -⟩ := h
         have hpres : StmtOpPres ctx σ current := Mem.storeRun_pres hw hsliceb hvalsb hwrite
-        refine StmtOpPres.trans hpres ?_
+        refine ⟨hpres, ?_⟩
         obtain ⟨b1, b2⟩ := hpres
-        refine Mem.store_pres b1 ?_ ?_ hst
-        · omega
-        · show optLocSup slice.base ≤ current.nextAddr
-          omega
+        show optLocSup slice.base ≤ current.nextAddr
+        omega
       · -- spill path
         simp only [bind_eq_ok] at hplan
         obtain ⟨elemSize, hsz, hplan⟩ := hplan
@@ -6267,58 +6321,111 @@ theorem applyStmtOp_wf {σ : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
         obtain ⟨pointerful, hhp, ⟨oldValues, trO⟩, holdValues, _, _, backing, hbacking, hplan⟩ := hplan
         try dsimp only at hbacking hplan
         subst hplan
-        try dsimp only at h
-        simp only [Commit.withStream, bind_eq_ok, pure_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨⟨sp, trp⟩, ⟨⟨base, σa⟩, halloc, ⟨σ₂, trT⟩, h, rfl, rfl⟩, hσ, hch, htr⟩ := h
-        try dsimp only at halloc h hσ hch htr
-        subst hσ
+        rw [Commit.valueWithStream_eq_ok] at h
+        obtain ⟨h, -, -⟩ := h
+        simp only [bind_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨⟨base, σa⟩, halloc, h⟩ := h
+        dsimp only at h
+        obtain ⟨rfl, rfl, -⟩ := h
         have holdb : goValueListSup oldValues.toList ≤ σ.nextAddr := by
           have := Mem.loadSlice_locSup holdValues
           omega
         have hbb := buildAppendBackingValue_locSup hbacking
         obtain ⟨w1, w2, w3⟩ := alloc_wf hw (by omega) halloc
-        obtain ⟨d1, d2, _⟩ := alloc_shape halloc
-        refine StmtOpPres.trans ⟨w1, by omega⟩ ?_
-        refine Mem.store_pres w1 (by omega) ?_ h
-        show optLocSup (some base) ≤ σa.nextAddr
-        exact w2
+        exact ⟨⟨w1, by omega⟩, w2⟩
     · simp at hplan
-  · -- the `[0, n)` draw (unit 5b): the consult, then ONE `int` store into the
-    -- validated target address (a loc-free value into a bounded loc), or — in
-    -- the discarded-result shape — no store at all
+  · -- the `[0, n)` draw (unit 5b): the consult; the pick, a loc-free `int`, is the value
     split at hplan
-    · rename_i tv n
-      simp only [goValueListSup] at hvs
-      simp only [bind_eq_ok] at hplan
-      obtain ⟨tloc, htloc, hplan⟩ := hplan
-      have htlocb : Loc.locSup tloc ≤ σ.nextAddr := by
-        have := valueAsLoc_locSup htloc
-        omega
-      split at hplan
-      · simp at hplan
-      · rcases hc : Choices.consumeAtE .intn n.toNat ch with ⟨pick, ch₁, ps₁⟩
-        rw [hc] at hplan
-        simp only [pure_eq_ok, Except.ok.injEq] at hplan
-        subst hplan
-        try dsimp only at h
-        simp only [Commit.withStream, bind_eq_ok, pure_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨⟨sp, trp⟩, ⟨⟨s₂, trT⟩, hst, rfl, rfl⟩, hσ, hch, htr⟩ := h
-        try dsimp only at hσ hch htr
-        subst hσ
-        exact Mem.store_pres hw htlocb (by simp [GoValue.locSup]) hst
     · rename_i n
+      simp only [bind_eq_ok] at hplan
+      obtain ⟨_, _, hplan⟩ := hplan
       split at hplan
       · simp at hplan
       · rcases hc : Choices.consumeAtE .intn n.toNat ch with ⟨pick, ch₁, ps₁⟩
         rw [hc] at hplan
         simp only [pure_eq_ok, Except.ok.injEq] at hplan
         subst hplan
-        try dsimp only at h
-        simp only [Commit.withStream, bind_eq_ok, pure_eq_ok, Except.ok.injEq, Prod.mk.injEq] at h
-        obtain ⟨⟨sp, trp⟩, ⟨rfl, rfl⟩, hσ, hch, htr⟩ := h
-        try dsimp only at hσ hch htr
-        subst hσ
-        exact stmtOpPres_refl hw
+        rw [Commit.valueWithStream_eq_ok] at h
+        obtain ⟨h, -, -⟩ := h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, -⟩ := h
+        exact ⟨stmtOpPres_refl hw, by simp [GoValue.locSup]⟩
+    · simp at hplan
+  · -- every other arm dispatches to the stream-free text
+    simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
+    obtain ⟨c₀, hcore, rfl⟩ := hplan
+    rw [Commit.valueWithStream_eq_ok] at h
+    exact applyStmtOpValueCore_planWith_wf hw hvs hcore h.1
+
+/-- The store that ends a targeted wide operator, stream-threading form. -/
+theorem storeValue_pres {σ₁ σ' : Store} {loc : Loc} {v : GoValue} {ch₁ ch' : Choices}
+    {ps₁ ps : List PickRecord} {tr₁ tr : AccessTrace}
+    (hw : StateWf ctx σ₁) (hl : Loc.locSup loc ≤ σ₁.nextAddr)
+    (hv : GoValue.locSup v ≤ σ₁.nextAddr)
+    (h : storeValue ctx loc (v, σ₁, ch₁, ps₁, tr₁) = .ok (σ', ch', ps, tr)) :
+    StmtOpPres ctx σ₁ σ' := by
+  unfold storeValue at h
+  cases hst : Mem.store ctx σ₁ loc v with
+  | error e => rw [hst] at h; cases h
+  | ok w =>
+    obtain ⟨σ₂, tr₂⟩ := w
+    rw [hst] at h
+    simp only [Functor.map, Except.map, Except.ok.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    exact Mem.store_pres hw hl hv hst
+
+/-- A targeted stream-consulting wide operator, from its value form's half and the store. -/
+theorem applyStmtOp_targeted_wf {σ : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
+    {tv : GoValue} {vs : List GoValue}
+    {c : Commit (Store × Choices × List PickRecord × AccessTrace)} {σ' : Store} {ch' : Choices}
+    {ps : List PickRecord} {tr : AccessTrace}
+    (hw : StateWf ctx σ) (hvs : goValueListSup (tv :: vs) ≤ σ.nextAddr)
+    (hplan : applyStmtOp.targeted ctx tv
+      (applyStmtOpValue.planWith ctx (targetCheck tv) σ ch op nt vs) = .ok c)
+    (h : c σ = .ok (σ', ch', ps, tr)) : StmtOpPres ctx σ σ' := by
+  simp only [goValueListSup] at hvs
+  simp only [applyStmtOp.targeted, bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
+  obtain ⟨cv, hcv, loc, hloc, rfl⟩ := hplan
+  simp only [storeValueInto, bind_eq_ok] at h
+  obtain ⟨⟨v, σ₁, ch₁, ps₁, tr₁⟩, hc, h⟩ := h
+  obtain ⟨hpres, hv⟩ := applyStmtOpValue_planWith_wf hw (by omega) hcv hc
+  have hlocb := valueAsLoc_locSup hloc
+  exact StmtOpPres.trans hpres (storeValue_pres hpres.1 (by have := hpres.2; omega) hv h)
+
+theorem applyStmtOp_wf {σ : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
+    {vs : List GoValue} {σ' : Store} {ch' : Choices} {ps : List PickRecord} {tr : AccessTrace}
+    (hw : StateWf ctx σ) (hvs : goValueListSup vs ≤ σ.nextAddr)
+    (h : applyStmtOp ctx σ ch op nt vs = .ok (σ', ch', ps, tr)) :
+    StmtOpPres ctx σ σ' := by
+  -- C1 S3: the VALIDATE phase (`hplan`), then its COMMIT on `σ` (`h`).
+  unfold applyStmtOp at h
+  simp only [bind_eq_ok] at h
+  obtain ⟨c, hplan, h⟩ := h
+  rw [applyStmtOp.plan.eq_def] at hplan
+  split at hplan
+  · -- appendSlice: its value form's half and the store
+    split at hplan
+    · exact applyStmtOp_targeted_wf hw hvs hplan h
+    · simp at hplan
+  · -- the `[0, n)` draw (unit 5b)
+    split at hplan
+    · -- the discarded-result shape: the value form with its value dropped, no store
+      cases hp : applyStmtOpValue.plan ctx σ ch .randIntn nt [GoValue.int _ .int] with
+      | error e => rw [hp] at hplan; cases hplan
+      | ok cv =>
+        rw [hp] at hplan
+        simp only [Functor.map, Except.map, Except.ok.injEq] at hplan
+        subst hplan
+        unfold dropValue at h
+        cases hc : cv σ with
+        | error e => rw [hc] at h; cases h
+        | ok r =>
+          obtain ⟨v, σ₁, ch₁, ps₁, tr₁⟩ := r
+          rw [hc] at h
+          simp only [Functor.map, Except.map, Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          exact (applyStmtOpValue_planWith_wf hw (by omega) hp hc).1
+    · exact applyStmtOp_targeted_wf hw hvs hplan h
     · simp at hplan
   · -- every other arm dispatches to applyStmtOpCore
     rename_i op' hne

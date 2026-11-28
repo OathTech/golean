@@ -3836,7 +3836,7 @@ private def g21NormalFormTests : IO Bool := do
   passed := passed && (← g23IfaceNormalTests)
   pure passed
 
-/-- The wide operators' value forms (raft-proofs' request, 2026-11-27; `GoLean/GoCore/WideValue.lean`):
+/-- The wide operators' value forms (raft-proofs' request, 2026-11-27; defined in `GoLean/GoCore/Machine.lean`, the equations in `WideValue.lean`):
 on concrete stores, for each targeted operator, the machine's `applyStmtOp` at an address target
 answers exactly what the value form answers followed by `storeValue` into the target — the
 store, the stream, the picks and the trace each compared whole, on a non-empty stream where
@@ -3958,6 +3958,103 @@ private def wideValueTests : IO Bool := do
            GoCore.Machine.applyStmtOpValue emptyCtx backed [] (.allocNew .int) 0 [] with
      | .error (.stuck a), .error (.stuck b) => a == b
      | _, _ => false))
+  -- WHERE each targeted operator examines its target (the single-source redefinition of
+  -- 2026-11-28 keeps each arm's position: the machine runs the value forms' text with the
+  -- target's check placed where the arm had it). A nil target is the nil-dereference panic, and
+  -- which stop wins against another failing operand says where the check sits.
+  let stopOf (op : GoCore.Machine.StmtOp) (vs : List GoValue) (ch : GoCore.Choices := []) :
+      Option Stop :=
+    match GoCore.Machine.applyStmtOp emptyCtx backed ch op 0 vs with
+    | .error e => some e
+    | .ok _ => none
+  let isNilDeref (e : Option Stop) : Bool :=
+    match e with
+    | some (Stop.panic msg) => (msg.splitOn "nil pointer dereference").length > 1
+    | _ => false
+  let panicHas (e : Option Stop) (text : String) : Bool :=
+    match e with
+    | some (Stop.panic msg) => (msg.splitOn text).length > 1
+    | _ => false
+  let stuckHas (e : Option Stop) (text : String) : Bool :=
+    match e with
+    | some (.stuck msg) => (msg.splitOn text).length > 1
+    | _ => false
+  passed := passed && (← expectTrue "wide target check: a nil target alone is the nil-dereference panic for all seven operators"
+    (isNilDeref (stopOf (.allocNew .int) [.nil, .int 5 .int])
+      && isNilDeref (stopOf (.makeSlice .int false) [.nil, .int 3 .int])
+      && isNilDeref (stopOf (.makeMap false) [.nil])
+      && isNilDeref (stopOf (.makeChan .int false) [.nil])
+      && isNilDeref (stopOf .copySlice [.nil, sl, src])
+      && isNilDeref (stopOf (.appendSlice .int) [.nil, sl, src])
+      && isNilDeref (stopOf .randIntn [.nil, .int 4 .int])))
+  passed := passed && (← expectTrue "wide target check: makeSlice and makeChan validate their sizes BEFORE the target — a bad size with a nil target is the size panic"
+    (panicHas (stopOf (.makeSlice .int false) [.nil, .int (-1) .int]) "makeslice: len out of range"
+      && panicHas (stopOf (.makeChan .int true) [.nil, .int (-1) .int]) "makechan: size out of range"))
+  passed := passed && (← expectTrue "wide target check: makeMap evaluates its hint and copySlice its slices BEFORE the target — a non-int hint or a non-slice operand with a nil target is the operand's refusal"
+    ((match stopOf (.makeMap true) [.nil, .bool true] with | some (.stuck _) => true | _ => false)
+      && (match stopOf .copySlice [.nil, .int 1 .int, src] with | some (.stuck _) => true | _ => false)))
+  -- A slice over a cell that does not exist: it passes `validateSlice` and fails at the load.
+  let dangling : GoValue := .slice { base := some (.base ⟨77⟩), offset := 0, len := 1, cap := 1 }
+  let refusesNotNil (e : Option Stop) : Bool := e.isSome && !isNilDeref e
+  passed := passed && (← expectTrue "wide target check: appendSlice examines its target AFTER reading the appended elements — with a nil target, a non-slice operand and an unreadable element run each refuse first"
+    ((match stopOf (.appendSlice .int) [.nil, .int 1 .int, src] with | some (.stuck _) => true | _ => false)
+      && refusesNotNil (stopOf (.appendSlice .int) [.nil, sl, dangling])))
+  passed := passed && (← expectTrue "wide target check: appendSlice examines its target BEFORE the spill's validations — a spilling append at an element type with no size is the nil-dereference panic at a nil target and the size refusal at an address"
+    (isNilDeref (stopOf (.appendSlice (.defined 99)) [.nil, full, src] [1, 7])
+      && isNilDeref (stopOf (.appendSlice .int) [.nil, full, src] [1, 7])
+      && refusesNotNil (stopOf (.appendSlice (.defined 99)) [.addr t, full, src] [1, 7])))
+  passed := passed && (← expectTrue "wide target check: makeSlice's materialization budget and copySlice's source read come BEFORE the target — at a nil target an over-budget make is the budget refusal and an unreadable source is the read's refusal"
+    ((match stopOf (.makeSlice .int false) [.nil, .int (Int.ofNat (GoCore.Machine.sliceCapBudget + 1)) .int] with
+      | some (.unsupported _) => true | _ => false)
+      && refusesNotNil (stopOf .copySlice [.nil, sl, dangling])))
+  passed := passed && (← expectTrue "wide target check: a target that is neither nil nor an address is stuck `expected address value` for all seven operators, and randIntn on two ints reads the first as its target"
+    ([stopOf (.allocNew .int) [.int 1 .int, .int 5 .int],
+      stopOf (.makeSlice .int false) [.int 1 .int, .int 3 .int],
+      stopOf (.makeMap false) [.int 1 .int],
+      stopOf (.makeChan .int false) [.int 1 .int],
+      stopOf .copySlice [.int 1 .int, sl, src],
+      stopOf (.appendSlice .int) [.int 1 .int, sl, src],
+      stopOf .randIntn [.int 1 .int, .int 4 .int]].all fun e => stuckHas e "expected address value"))
+  -- Absolute pins (the comparisons above set the machine against the value form, and since
+  -- 2026-11-28 both run one text): the stores, stream and picks themselves.
+  passed := passed && (← expectTrue "wide absolute: allocNew at an address target leaves the target holding the new cell's address and the new cell holding the value; no draw"
+    (match GoCore.Machine.applyStmtOp emptyCtx (target (.pointer .int) .nil) [5] (.allocNew .int) 0 [.addr t, .int 5 .int] with
+     | .ok (s', ch, ps, _) =>
+         ch == [5] && ps.isEmpty && s'.heap.size == 2
+           && (match s'.heap[0]?, s'.heap[1]? with
+               | some c0, some c1 =>
+                   GoCore.Machine.HeapCell.eqb c0 (.value (.pointer .int) (.addr (.base ⟨1⟩)))
+                     && GoCore.Machine.HeapCell.eqb c1 (.value .int (.int 5 .int))
+               | _, _ => false)
+     | .error _ => false))
+  passed := passed && (← expectTrue "wide absolute: appendSlice in place writes the elements into the backing and the lengthened header into the target, with no draw; spilling on [1, 7] makes one appendSpill draw and leaves [7]"
+    ((match GoCore.Machine.applyStmtOp emptyCtx backed [1, 7] (.appendSlice .int) 0 [.addr t, sl, src] with
+      | .ok (s', ch, ps, tr) =>
+          ch == [1, 7] && ps.isEmpty && !tr.isEmpty && s'.heap.size == 3
+            && (match s'.heap[0]?, s'.heap[1]? with
+                | some c0, some c1 =>
+                    GoCore.Machine.HeapCell.eqb c0 (.value (.slice .int) (.slice { base := some (.base ⟨1⟩), offset := 0, len := 4, cap := 4 }))
+                      && GoCore.Machine.HeapCell.eqb c1 (.value (.array 4 .int) (.array #[.int 1 .int, .int 2 .int, .int 8 .int, .int 9 .int]))
+                | _, _ => false)
+      | .error _ => false)
+      && (match GoCore.Machine.applyStmtOp emptyCtx backed [1, 7] (.appendSlice .int) 0 [.addr t, full, src] with
+          | .ok (s', ch, ps, _) =>
+              ch == [7] && s'.heap.size == 4
+                && (match ps with | [p] => p.site == .appendSpill && p.pick == 1 | _ => false)
+          | .error _ => false)))
+  passed := passed && (← expectTrue "wide target check: randIntn examines its target FIRST — a nil target with a forged bound ≤ 0 is the nil-dereference panic, an address target with that bound is the forged-wire refusal"
+    (isNilDeref (stopOf .randIntn [.nil, .int 0 .int])
+      && stuckHas (stopOf .randIntn [.addr t, .int 0 .int]) "forged wire"))
+  passed := passed && (← expectTrue "wide target check: a malformed operand list is the arity refusal, with no look at the target — for an empty list and for a nil target with a wrong count"
+    (stuckHas (stopOf (.allocNew .int) []) "malformed allocNew operands"
+      && stuckHas (stopOf (.allocNew .int) [.nil]) "malformed allocNew operands"
+      && stuckHas (stopOf (.makeMap false) []) "malformed makeMap operands"
+      && stuckHas (stopOf (.makeMap false) [.nil, .int 1 .int]) "malformed makeMap operands"
+      && stuckHas (stopOf (.appendSlice .int) []) "malformed appendSlice operands"
+      && stuckHas (stopOf (.appendSlice .int) [.nil, sl]) "malformed appendSlice operands"
+      && stuckHas (stopOf .randIntn []) "malformed rand-intn operands"
+      && stuckHas (stopOf .randIntn [.nil]) "malformed rand-intn operands"
+      && stuckHas (stopOf .randIntn [.nil, .bool true]) "malformed rand-intn operands"))
   pure passed
 
 /-- The dead cell (raft-proofs' rung-2 request, 2026-11-24; `GoLean/GoCore/DeadCell.lean`): a

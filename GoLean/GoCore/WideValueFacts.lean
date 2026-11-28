@@ -11,8 +11,8 @@ import GoLean.GoCore.Equations
 value forms be a principled surface others might target, not only the two equations a customer
 asked for.
 
-`WideValue.lean` states the value forms and the equations tying the machine's wide operator to
-them. A consumer whose target has no cell cannot reach the machine's operator through those
+`Machine.lean` defines the value forms (the machine's own text since 2026-11-28) and
+`WideValue.lean` proves the equations tying the machine's wide operator to them. A consumer whose target has no cell cannot reach the machine's operator through those
 equations, so what the kept surface says about `applyStmtOp` is stated here of
 `applyStmtOpValue` itself, with what the equations leave open:
 
@@ -131,50 +131,51 @@ theorem valueAsLoc_post (tv : GoValue) : Post (valueAsLoc tv) fun loc => tv = .a
   cases tv <;> first | (cases h; rfl) | cases h
 
 section
-local macro_rules | `(tactic| nd_db) => `(tactic| exact valueAsLoc_post _)
+/-- A targeted operator that returned a plan had an address for its target: the location it
+stores into is its target's `valueAsLoc`. -/
+theorem applyStmtOpCore.targeted_target {tv : GoValue}
+    {p : Except Stop (Commit (GoValue × Store × AccessTrace))} :
+    Post (applyStmtOpCore.targeted ctx tv p) fun _ => ∃ loc, tv = .addr loc := by
+  unfold applyStmtOpCore.targeted
+  exact Post.bind_any fun c => Post.bind (valueAsLoc_post tv) fun loc h => Post.pure ⟨loc, h⟩
 
-/-- Close a swept goal: the target's `valueAsLoc` answered, and the target is the head operand. -/
-local macro "wv_target" : tactic => `(tactic| (
-  all_goals first
-    | exact Post.pure ⟨_, ‹_ = GoValue.addr _›⟩
-    | exact Post.pure
-        ⟨_, ((List.cons.injEq _ _ _ _).mp ‹_ :: _ = _›).1.trans ‹_ = GoValue.addr _›⟩))
+theorem applyStmtOp.targeted_target {tv : GoValue}
+    {p : Except Stop (Commit (GoValue × Store × Choices × List PickRecord × AccessTrace))} :
+    Post (applyStmtOp.targeted ctx tv p) fun _ => ∃ loc, tv = .addr loc := by
+  unfold applyStmtOp.targeted
+  exact Post.bind_any fun c => Post.bind (valueAsLoc_post tv) fun loc h => Post.pure ⟨loc, h⟩
 
 theorem applyStmtOpCore_plan_target_allocNew {s : Store} {tv : GoValue} {vs : List GoValue} {typ : Ty} :
     Post (applyStmtOpCore.plan ctx s (.allocNew typ) (tv :: vs)) fun _ => ∃ loc, tv = .addr loc := by
-  unfold applyStmtOpCore.plan; nd; wv_target
+  unfold applyStmtOpCore.plan; exact applyStmtOpCore.targeted_target
 
 theorem applyStmtOpCore_plan_target_makeSlice {s : Store} {tv : GoValue} {vs : List GoValue} {elem : Ty} {hasCap : Bool} :
     Post (applyStmtOpCore.plan ctx s (.makeSlice elem hasCap) (tv :: vs)) fun _ => ∃ loc, tv = .addr loc := by
-  unfold applyStmtOpCore.plan; nd; wv_target
+  unfold applyStmtOpCore.plan; exact applyStmtOpCore.targeted_target
 
 theorem applyStmtOpCore_plan_target_makeMap {s : Store} {tv : GoValue} {vs : List GoValue} {hasSpace : Bool} :
     Post (applyStmtOpCore.plan ctx s (.makeMap hasSpace) (tv :: vs)) fun _ => ∃ loc, tv = .addr loc := by
-  unfold applyStmtOpCore.plan; nd; wv_target
+  unfold applyStmtOpCore.plan; exact applyStmtOpCore.targeted_target
 
 theorem applyStmtOpCore_plan_target_makeChan {s : Store} {tv : GoValue} {vs : List GoValue} {elem : Ty} {hasCap : Bool} :
     Post (applyStmtOpCore.plan ctx s (.makeChan elem hasCap) (tv :: vs)) fun _ => ∃ loc, tv = .addr loc := by
-  unfold applyStmtOpCore.plan; nd; wv_target
+  unfold applyStmtOpCore.plan; exact applyStmtOpCore.targeted_target
 
 theorem applyStmtOpCore_plan_target_copySlice {s : Store} {tv : GoValue} {vs : List GoValue}  :
     Post (applyStmtOpCore.plan ctx s .copySlice (tv :: vs)) fun _ => ∃ loc, tv = .addr loc := by
-  unfold applyStmtOpCore.plan; nd; wv_target
+  unfold applyStmtOpCore.plan; exact applyStmtOpCore.targeted_target
 
 theorem applyStmtOp_plan_target_appendSlice {s : Store} {choices : Choices} {nt : Nat}
     {tv : GoValue} {vs : List GoValue} {elem : Ty} :
     Post (applyStmtOp.plan ctx s choices (.appendSlice elem) nt (tv :: vs))
       fun _ => ∃ loc, tv = .addr loc := by
-  unfold applyStmtOp.plan; nd; wv_target
+  unfold applyStmtOp.plan; exact applyStmtOp.targeted_target
 
 theorem applyStmtOp_plan_target_randIntn {s : Store} {choices : Choices} {nt : Nat}
     {tv b : GoValue} {rest : List GoValue} :
     Post (applyStmtOp.plan ctx s choices .randIntn nt (tv :: b :: rest))
       fun _ => ∃ loc, tv = .addr loc := by
-  unfold applyStmtOp.plan; nd
-  all_goals first
-    | exact Post.pure
-        ⟨_, ((List.cons.injEq _ _ _ _).mp ‹_ :: _ = _›).1.trans ‹_ = GoValue.addr _›⟩
-    | (have hc := ‹_ :: _ = _›; simp at hc)
+  rw [applyStmtOp_plan_randIntn_targeted]; exact applyStmtOp.targeted_target
 
 /-- **A wide operator that succeeds had an address for its target.** For `randIntn` the claim
 is about its TARGETED operand list (two operands): with one operand there is no target, and the
@@ -246,13 +247,13 @@ allocation and element writes leave is `NoDead` when the store was. -/
 
 theorem applyStmtOpValueCore.plan_noDead {s : Store} {op : StmtOp} {vs : List GoValue} :
     Post (applyStmtOpValueCore.plan ctx s op vs) fun c => Commit.NoDead c fun r => r.2.1 := by
-  unfold applyStmtOpValueCore.plan; nd
+  unfold applyStmtOpValueCore.plan; exact applyStmtOpValueCore.planWith_noDead
 macro_rules | `(tactic| nd_db) => `(tactic| exact applyStmtOpValueCore.plan_noDead)
 
 theorem applyStmtOpValue.plan_noDead {s : Store} {choices : Choices} {op : StmtOp} {nt : Nat}
     {vs : List GoValue} :
     Post (applyStmtOpValue.plan ctx s choices op nt vs) fun c => Commit.NoDead c fun r => r.2.1 := by
-  unfold applyStmtOpValue.plan; nd
+  unfold applyStmtOpValue.plan; exact applyStmtOpValue.planWith_noDead
 
 theorem applyStmtOpValue_noDead {s : Store} {choices : Choices} {op : StmtOp} {nt : Nat}
     {vs : List GoValue} (h : s.NoDead) :
@@ -509,7 +510,7 @@ theorem valueAsSlice_eq {v : GoValue} {sl : SliceValue} (h : valueAsSlice v = .o
 theorem applyStmtOpValueCore_effect_allocNew {s : Store} {vs : List GoValue} {typ : Ty} :
     Post (applyStmtOpValueCore.plan ctx s (.allocNew typ) vs)
       (CommitEffect ctx (.allocNew typ) vs s (·.1) (·.2.1)) := by
-  unfold applyStmtOpValueCore.plan
+  unfold applyStmtOpValueCore.plan applyStmtOpValueCore.planWith
   wsweep
   refine Post.pure fun r hr => ?_
   simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
@@ -521,7 +522,7 @@ theorem applyStmtOpValueCore_effect_makeSlice {s : Store} {vs : List GoValue} {e
     {hasCap : Bool} :
     Post (applyStmtOpValueCore.plan ctx s (.makeSlice elem hasCap) vs)
       (CommitEffect ctx (.makeSlice elem hasCap) vs s (·.1) (·.2.1)) := by
-  unfold applyStmtOpValueCore.plan
+  unfold applyStmtOpValueCore.plan applyStmtOpValueCore.planWith
   wsweep
   all_goals (
     refine Post.pure fun r hr => ?_
@@ -534,7 +535,7 @@ theorem applyStmtOpValueCore_effect_makeSlice {s : Store} {vs : List GoValue} {e
 theorem applyStmtOpValueCore_effect_makeMap {s : Store} {vs : List GoValue} {hasSpace : Bool} :
     Post (applyStmtOpValueCore.plan ctx s (.makeMap hasSpace) vs)
       (CommitEffect ctx (.makeMap hasSpace) vs s (·.1) (·.2.1)) := by
-  unfold applyStmtOpValueCore.plan
+  unfold applyStmtOpValueCore.plan applyStmtOpValueCore.planWith
   wsweep
   all_goals (
     refine Post.pure fun r hr => ?_
@@ -546,7 +547,7 @@ theorem applyStmtOpValueCore_effect_makeChan {s : Store} {vs : List GoValue} {el
     {hasCap : Bool} :
     Post (applyStmtOpValueCore.plan ctx s (.makeChan elem hasCap) vs)
       (CommitEffect ctx (.makeChan elem hasCap) vs s (·.1) (·.2.1)) := by
-  unfold applyStmtOpValueCore.plan
+  unfold applyStmtOpValueCore.plan applyStmtOpValueCore.planWith
   wsweep
   all_goals (
     refine Post.pure fun r hr => ?_
@@ -557,12 +558,12 @@ theorem applyStmtOpValueCore_effect_makeChan {s : Store} {vs : List GoValue} {el
 theorem applyStmtOpValueCore_effect_copySlice {s : Store} {vs : List GoValue} :
     Post (applyStmtOpValueCore.plan ctx s .copySlice vs)
       (CommitEffect ctx .copySlice vs s (·.1) (·.2.1)) := by
-  unfold applyStmtOpValueCore.plan
+  unfold applyStmtOpValueCore.plan applyStmtOpValueCore.planWith
   wsweep
   refine Post.pure fun r hr => ?_
   simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
   obtain ⟨⟨s', trW⟩, hrun, rfl⟩ := hr
-  rename_i dstV srcV dst hdst src hsrc _ _ _ _ vals hload
+  rename_i dstV srcV dst hdst src hsrc _ _ _ _ vals hload _ _
   cases valueAsSlice_eq hdst
   refine WideEffect.of_storeRun ⟨_, rfl⟩ hrun rfl (fun _ hvs => ?_) (fun hw _ => ?_)
     (fun _ _ => Nat.zero_le _)
@@ -570,17 +571,41 @@ theorem applyStmtOpValueCore_effect_copySlice {s : Store} {vs : List GoValue} :
     simp only [goValueListSup] at hvs; omega
   · exact Nat.le_trans (Mem.loadRun_locSup hload) hw.heap_le
 
+/-- What holds of every result of a value commit, with the stream and picks it is lifted beside,
+holds of the lifted commit's. -/
+theorem Commit.valueWithStream_post {ch : Choices} {ps : List PickRecord}
+    {c : Commit (GoValue × Store × AccessTrace)} {s : Store}
+    {P : GoValue × Store × Choices × List PickRecord × AccessTrace → Prop}
+    (h : ∀ x, c s = .ok x → P (x.1, x.2.1, ch, ps, x.2.2)) :
+    ∀ r, Commit.valueWithStream ch ps c s = .ok r → P r := by
+  intro r hr
+  unfold Commit.valueWithStream at hr
+  simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
+  obtain ⟨x, hx, rfl⟩ := hr
+  exact h x hx
+
+/-- A stream-free value commit's effect, lifted beside the stream. -/
+theorem commitEffect_lift {op : StmtOp} {vs : List GoValue} {s : Store} {choices : Choices}
+    {ps : List PickRecord} {c : Commit (GoValue × Store × AccessTrace)}
+    (hc : CommitEffect ctx op vs s (·.1) (·.2.1) c) :
+    CommitEffect ctx op vs s (·.1) (·.2.1) (Commit.valueWithStream choices ps c) := by
+  intro r hr
+  unfold Commit.valueWithStream at hr
+  simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
+  obtain ⟨x, hx, rfl⟩ := hr
+  exact hc x hx
+
 theorem applyStmtOpValue_plan_effect_appendSlice {s : Store} {choices : Choices} {nt : Nat}
     {vs : List GoValue} {elem : Ty} :
     Post (applyStmtOpValue.plan ctx s choices (.appendSlice elem) nt vs)
       (CommitEffect ctx (.appendSlice elem) vs s (·.1) (·.2.1)) := by
-  unfold applyStmtOpValue.plan
+  unfold applyStmtOpValue.plan applyStmtOpValue.planWith
   wsweep
   · -- the append fits: the element run written in place
-    refine Post.pure fun r hr => ?_
+    refine Post.pure (commitEffect_lift fun r hr => ?_)
     simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
     obtain ⟨⟨s', trW⟩, hrun, rfl⟩ := hr
-    rename_i sliceV elemsV sl hsl el hel _ _ _ _ ev hload hfit
+    rename_i sliceV elemsV sl hsl el hel _ _ _ _ ev hload _ _ hfit
     cases valueAsSlice_eq hsl
     have hbase : goValueListSup [GoValue.slice sl, elemsV] ≤ s.nextAddr →
         optLocSup sl.base ≤ s.nextAddr := fun hvs => by
@@ -589,10 +614,10 @@ theorem applyStmtOpValue_plan_effect_appendSlice {s : Store} {choices : Choices}
     exact WideEffect.of_storeRun ⟨_, rfl⟩ hrun rfl (fun _ hvs => hbase hvs)
       (fun hw _ => Nat.le_trans (Mem.loadSlice_locSup hload) hw.heap_le) (fun _ hvs => hbase hvs)
   · -- the append spills: a fresh backing
-    refine Post.pure fun r hr => ?_
+    refine Post.pure (commitEffect_lift fun r hr => ?_)
     simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
     obtain ⟨⟨l, s'⟩, ha, rfl⟩ := hr
-    rename_i sliceV elemsV sl hsl el hel _ _ _ _ ev hload _ _ _ _ _ _ old hold _ _ backing hback
+    rename_i sliceV elemsV sl hsl el hel _ _ _ _ ev hload _ _ _ _ _ _ _ _ old hold _ _ backing hback
     exact WideEffect.of_alloc
       (mk := fun l => .slice { base := some l, offset := 0, len := _, cap := _ }) ⟨_, rfl⟩ ha
       (fun hw _ => Nat.le_trans (buildAppendBackingValue_locSup hback)
@@ -604,24 +629,11 @@ theorem applyStmtOpValue_plan_effect_randIntn {s : Store} {choices : Choices} {n
     {vs : List GoValue} :
     Post (applyStmtOpValue.plan ctx s choices .randIntn nt vs)
       (CommitEffect ctx .randIntn vs s (·.1) (·.2.1)) := by
-  unfold applyStmtOpValue.plan
+  unfold applyStmtOpValue.plan applyStmtOpValue.planWith
   wsweep
-  refine Post.pure fun r hr => ?_
+  refine Post.pure (commitEffect_lift fun r hr => ?_)
   cases hr
   exact WideEffect.of_pure ⟨_, rfl⟩ (fun _ _ => Nat.zero_le _)
-
-/-- A core value plan's effect, lifted beside the stream. -/
-theorem commitEffect_lift {op : StmtOp} {vs : List GoValue} {s : Store} {choices : Choices}
-    {c : Commit (GoValue × Store × AccessTrace)}
-    (hc : CommitEffect ctx op vs s (·.1) (·.2.1) c) :
-    CommitEffect ctx op vs s (·.1) (·.2.1)
-      (fun s => do
-        let (v, s₁, tr) ← c s
-        return (v, s₁, choices, ([] : List PickRecord), tr)) := by
-  intro r hr
-  simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
-  obtain ⟨x, hx, rfl⟩ := hr
-  exact hc x hx
 
 /-- **What a successful value plan's commit does**, for every operator. -/
 theorem applyStmtOpValue_plan_effect {s : Store} {choices : Choices} {op : StmtOp} {nt : Nat}
@@ -632,23 +644,23 @@ theorem applyStmtOpValue_plan_effect {s : Store} {choices : Choices} {op : StmtO
   | appendSlice elem => exact applyStmtOpValue_plan_effect_appendSlice
   | randIntn => exact applyStmtOpValue_plan_effect_randIntn
   | allocNew typ =>
-    unfold applyStmtOpValue.plan
+    unfold applyStmtOpValue.plan applyStmtOpValue.planWith
     exact Post.bind applyStmtOpValueCore_effect_allocNew fun _ hc => Post.pure (commitEffect_lift hc)
   | makeSlice elem hasCap =>
-    unfold applyStmtOpValue.plan
+    unfold applyStmtOpValue.plan applyStmtOpValue.planWith
     exact Post.bind applyStmtOpValueCore_effect_makeSlice fun _ hc => Post.pure (commitEffect_lift hc)
   | makeMap hasSpace =>
-    unfold applyStmtOpValue.plan
+    unfold applyStmtOpValue.plan applyStmtOpValue.planWith
     exact Post.bind applyStmtOpValueCore_effect_makeMap fun _ hc => Post.pure (commitEffect_lift hc)
   | makeChan elem hasCap =>
-    unfold applyStmtOpValue.plan
+    unfold applyStmtOpValue.plan applyStmtOpValue.planWith
     exact Post.bind applyStmtOpValueCore_effect_makeChan fun _ hc => Post.pure (commitEffect_lift hc)
   | copySlice =>
-    unfold applyStmtOpValue.plan
+    unfold applyStmtOpValue.plan applyStmtOpValue.planWith
     exact Post.bind applyStmtOpValueCore_effect_copySlice fun _ hc => Post.pure (commitEffect_lift hc)
   | mapAssign _ _ | mapDelete _ | clearMap | clearSlice _ | sortSlice _ | print _ =>
     intro c hc
-    simp only [applyStmtOpValue.plan, applyStmtOpValueCore.plan] at hc
+    simp only [applyStmtOpValue.plan, applyStmtOpValue.planWith, applyStmtOpValueCore.planWith] at hc
     cases hc
 
 /-- **What a successful value form did**: the value has the operator's constructor; the heap
@@ -752,11 +764,10 @@ theorem applyStmtOpValue_no_draw {s s₁ : Store} {choices ch' : Choices} {op : 
   | appendSlice e => exact absurd rfl (hop e)
   | randIntn => exact absurd rfl hr
   | _ =>
-    simp only [applyStmtOpValue.plan, bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hc
+    simp only [applyStmtOpValue.plan, applyStmtOpValue.planWith, bind_eq_ok, pure_eq_ok,
+      Except.ok.injEq] at hc
     obtain ⟨c', -, rfl⟩ := hc
-    simp only [bind_eq_ok, Except.ok.injEq, Prod.mk.injEq] at hcs
-    obtain ⟨x, -, -, -, rfl, rfl, -⟩ := hcs
-    exact ⟨rfl, rfl⟩
+    exact (Commit.valueWithStream_eq_ok.mp hcs).2
 
 /-- `appendSlice`: in place (the heap keeps its size) it draws nothing; spilling (the heap grows
 by the new backing) it makes exactly one `appendSpill` consult, and returns the stream and the
@@ -777,15 +788,15 @@ theorem applyStmtOpValue_appendSlice_stream {s s₁ : Store} {choices ch' : Choi
           ∨ (r.2.1.heap.size = s.heap.size + 1
               ∧ ∃ w, r.2.2.1 = (Choices.consumeAtE .appendSpill w choices).2.1
                   ∧ r.2.2.2.1 = (Choices.consumeAtE .appendSpill w choices).2.2) := by
-    unfold applyStmtOpValue.plan
+    unfold applyStmtOpValue.plan applyStmtOpValue.planWith
     wsweep
-    · refine Post.pure fun r hr => ?_
-      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
-      obtain ⟨⟨s', trW⟩, hrun, rfl⟩ := hr
+    · refine Post.pure (Commit.valueWithStream_post fun x hx => ?_)
+      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hx
+      obtain ⟨⟨s', trW⟩, hrun, rfl⟩ := hx
       exact .inl ⟨(Mem.storeRun_frame hrun).1, rfl, rfl⟩
-    · refine Post.pure fun r hr => ?_
-      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hr
-      obtain ⟨⟨l, s'⟩, ha, rfl⟩ := hr
+    · refine Post.pure (Commit.valueWithStream_post fun x hx => ?_)
+      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hx
+      obtain ⟨⟨l, s'⟩, ha, rfl⟩ := hx
       exact .inr ⟨(Store.alloc_shape ha).2, _, rfl, rfl⟩
   exact key c hc _ hcs
 
@@ -797,7 +808,8 @@ theorem applyStmtOpValue_randIntn {s : Store} {choices : Choices} {nt : Nat} {n 
       = .ok (.int (Choices.consumeAtE .intn n.toNat choices).1 .int, s,
           (Choices.consumeAtE .intn n.toNat choices).2.1,
           (Choices.consumeAtE .intn n.toNat choices).2.2, []) := by
-  simp only [applyStmtOpValue, applyStmtOpValue.plan, hn, ↓reduceIte]
+  simp only [applyStmtOpValue, applyStmtOpValue.plan, applyStmtOpValue.planWith, pure_bind, hn,
+    ↓reduceIte]
   rfl
 
 end GoLean.GoCore.Machine
@@ -807,34 +819,13 @@ end GoLean.GoCore.Machine
 The value forms read the type table and nothing else of the context: under two contexts that
 agree off the function, method and promotion tables (`tablesFree`, the G16 relation's
 table-free half) they are the same functions. So a value-form fact proved against a slice of
-the program's tables holds against the whole. -/
+the program's tables holds against the whole.
 
-namespace GoLean.GoCore.TableMono
-open GoLean GoLean.GoCore.Machine
-variable {a b : ProgramCtx}
-
-theorem applyStmtOpValueCore_plan_eq (h : a.tablesFree = b.tablesFree) :
-    @applyStmtOpValueCore.plan a = @applyStmtOpValueCore.plan b := by
-  delta applyStmtOpValueCore.plan
-  simp only [types_eq h, Mem_loadRun_eq h, Mem_storeRun_eq h, Store_alloc_eq h,
-    buildDefaultArrayValue_eq h]
-
-theorem applyStmtOpValue_plan_eq (h : a.tablesFree = b.tablesFree) :
-    @applyStmtOpValue.plan a = @applyStmtOpValue.plan b := by
-  delta applyStmtOpValue.plan
-  simp only [types_eq h, Mem_loadSlice_eq h, Mem_storeRun_eq h, Store_alloc_eq h,
-    applyStmtOpValueCore_plan_eq h, buildAppendBackingValue_eq h, appendSpillFootprintCheck_eq h]
-
-theorem applyStmtOpValue_eq (h : a.tablesFree = b.tablesFree) :
-    @applyStmtOpValue a = @applyStmtOpValue b := by
-  delta applyStmtOpValue
-  simp only [applyStmtOpValue_plan_eq h]
-
-theorem storeValue_eq (h : a.tablesFree = b.tablesFree) : @storeValue a = @storeValue b := by
-  delta storeValue
-  simp only [Mem_store_eq h]
-
-end GoLean.GoCore.TableMono
+The statements are `TableMono.applyStmtOpValue_plan_eq`, `TableMono.applyStmtOpValue_eq` and
+`TableMono.storeValue_eq`, in `TableMonotonicity.lean` since 2026-11-28: the machine's wide
+operators are defined through the value forms, so their own table-slice lemmas are proved from
+these.
+-/
 
 /-! ## The step
 

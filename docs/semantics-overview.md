@@ -84,17 +84,19 @@ an entry point that returns it instead of storing it:
 | strict operators (arithmetic, loads, conversions, `len`/`cap`, …) | `applyStrictOp` / `applyStrictOpPick` return the value | none: the value goes to the continuation |
 | right-hand sides of comma-ok forms (map lookup, type assertion) | `applyRhsOp` returns the values | the `tgtOpK` spine stores them (`storeTarget`) |
 | assignment targets, call results, receives, select, try-lock, atomics | the value is explicit in the configuration | `storeTarget`, `enterRecvTargets` |
-| wide statement operators with a target (`allocNew`, `makeSlice`, `makeMap`, `makeChan`, `copySlice`, `appendSlice`, `randIntn`) | `applyStmtOpValue` (`WideValue.lean`, 2026-11-27) | `storeValue`; the machine's `applyStmtOp` is the two composed (`applyStmtOp_eq_value`) |
+| wide statement operators with a target (`allocNew`, `makeSlice`, `makeMap`, `makeChan`, `copySlice`, `appendSlice`, `randIntn`) | `applyStmtOpValue` (`Machine.lean`; 2026-11-27, the machine's own text since 2026-11-28) | `storeValue`; the machine's `applyStmtOp` is the two composed (`applyStmtOp_eq_value`) |
 | wide statement operators without one (`mapAssign`, `mapDelete`, `clearMap`, `clearSlice`, `sortSlice`, `print`) | none: they compute no value | — |
 | declarations, parameters and results at frame entry, map-range variables | the value is an operand (a default, an argument, the produced key or element) | a FRESH cell: `allocDecls`, `bindParams`, `bindIterVars` — no value-level form, the cell is the point |
 
 The last-but-one row is the newest: the machine's wide operators take their target as an
-address and store into it, and `WideValue.lean` states each without that store —
-`applyStmtOpValue.plan`, on the operands minus the target — proving the machine's operator at
-an address target equal to the value form followed by the store (`applyStmtOp_plan_eq_value`),
-and untargeted `randIntn` equal to the value form with the value dropped. The machine does not
-run the value forms; they are a second statement of the same arms, held to the first by the
-equations. `WideValueFacts.lean` states of the value forms themselves what a consumer without a target
+address and store into it, and each is also stated without that store —
+`applyStmtOpValue.plan`, on the operands minus the target. `WideValue.lean` proves the machine's
+operator at an address target equal to the value form followed by the store
+(`applyStmtOp_plan_eq_value`), and untargeted `randIntn` equal to the value form with the value
+dropped. Since 2026-11-28 there is ONE text per operator and the machine runs it
+(`applyStmtOpValueCore.planWith`, `applyStmtOpValue.planWith`, in `Machine.lean`): the value form
+is that text with no target check, the machine's arm is that text with the target's check at the
+arm's own position, then the store. `WideValueFacts.lean` states of the value forms themselves what a consumer without a target
 cell cannot get through the equations (its header lists what is and is not stated):
 the success characterisation (`applyStmtOp_plan_ok_iff_value`), no-panic commits and
 strictness, `NoDead`, the effect on the store (`applyStmtOpValue_effect` and its clauses: the

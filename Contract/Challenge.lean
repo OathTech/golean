@@ -5053,8 +5053,8 @@ case of target, the success characterisation, the value forms' own invariants an
 memory frame laws beneath them, and the step equations. The definitions (`applyStmtOpValue`,
 `applyStmtOpValue.plan`, `storeValue`, `storeValueInto`, `dropValue`, `StmtOp.hasValueForm`,
 `StmtOp.valueShape`, `wideWrittenRoot?`, `WideEffect`, `CommitEffect`) live in
-`GoLean/GoCore/WideValue.lean` and `WideValueFacts.lean`, imported here as `DeadCell.lean` is
-for its definitions. -/
+`GoLean/GoCore/Machine.lean` (the value forms, since 2026-11-28; `WideValue.lean` before) and
+`WideValueFacts.lean`, imported here as `DeadCell.lean` is for its definitions. -/
 
 set_option warn.sorry false in
 /-- `GoLean.GoCore.Machine.applyStmtOp_plan_eq_value` (GoLean.GoCore.WideValue) -/
@@ -5491,20 +5491,20 @@ theorem GoLean.Contract.GoCore.Machine.retV_stmtOpK_apply_randIntn_untargeted :
     := sorry
 
 set_option warn.sorry false in
-/-- `GoLean.GoCore.TableMono.applyStmtOpValue_plan_eq` (GoLean.GoCore.WideValueFacts) -/
+/-- `GoLean.GoCore.TableMono.applyStmtOpValue_plan_eq` (GoLean.GoCore.TableMonotonicity) -/
 theorem GoLean.Contract.GoCore.TableMono.applyStmtOpValue_plan_eq :
     ∀ {a b : ProgramCtx},
       a.tablesFree = b.tablesFree → applyStmtOpValue.plan a = applyStmtOpValue.plan b
     := sorry
 
 set_option warn.sorry false in
-/-- `GoLean.GoCore.TableMono.applyStmtOpValue_eq` (GoLean.GoCore.WideValueFacts) -/
+/-- `GoLean.GoCore.TableMono.applyStmtOpValue_eq` (GoLean.GoCore.TableMonotonicity) -/
 theorem GoLean.Contract.GoCore.TableMono.applyStmtOpValue_eq :
     ∀ {a b : ProgramCtx}, a.tablesFree = b.tablesFree → applyStmtOpValue a = applyStmtOpValue b
     := sorry
 
 set_option warn.sorry false in
-/-- `GoLean.GoCore.TableMono.storeValue_eq` (GoLean.GoCore.WideValueFacts) -/
+/-- `GoLean.GoCore.TableMono.storeValue_eq` (GoLean.GoCore.TableMonotonicity) -/
 theorem GoLean.Contract.GoCore.TableMono.storeValue_eq :
     ∀ {a b : ProgramCtx}, a.tablesFree = b.tablesFree → storeValue a = storeValue b
     := sorry

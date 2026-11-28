@@ -828,6 +828,7 @@ macro "commit_no_panic" : tactic =>
     | apply NoPanic.map
     | (apply NoPanic.bind; rotate_left)
     | unfold Commit.withStream
+    | unfold Commit.valueWithStream
     | (intro p; obtain ⟨_, _⟩ := p)
     | intro _
     | dsimp only))
@@ -854,24 +855,82 @@ theorem mapAssignValue_commit_noPanic (s : Store) (keyTy valueTy : Ty)
   unfold mapAssignValue.plan
   plan_no_panic
 
+/-- The one text of the stream-free targeted wide operators, at any target check: every commit
+it returns is panic-free. -/
+theorem applyStmtOpValueCore_planWith_commit_noPanic (check : Except Stop Unit) (s : Store)
+    (op : StmtOp) (vs : List GoValue) :
+    PlanNoPanic (applyStmtOpValueCore.planWith ctx check s op vs) := by
+  rw [applyStmtOpValueCore.planWith.eq_def]
+  split
+  all_goals plan_no_panic
+
+/-- The store into the target after a panic-free value commit is panic-free. -/
+theorem PlanNoPanic.targetedCore {tv : GoValue}
+    {p : Except Stop (Commit (GoValue × Store × AccessTrace))} (hp : PlanNoPanic p) :
+    PlanNoPanic (applyStmtOpCore.targeted ctx tv p) := by
+  unfold applyStmtOpCore.targeted
+  refine PlanNoPanic.bind fun c hc => PlanNoPanic.bind fun loc _ => PlanNoPanic.pure fun s => ?_
+  unfold storeValueCoreInto storeValueCore
+  exact NoPanic.bind (hp c hc s) fun r => NoPanic.map _ (Mem.store_noPanic _ _ _)
+
 theorem applyStmtOpCore_commit_noPanic (s : Store) (op : StmtOp) (vs : List GoValue) :
     PlanNoPanic (applyStmtOpCore.plan ctx s op vs) := by
   rw [applyStmtOpCore.plan.eq_def]
   split
   all_goals first
     | exact mapAssignValue_commit_noPanic _ _ _ _ _ _
+    | (split
+       · exact PlanNoPanic.targetedCore (applyStmtOpValueCore_planWith_commit_noPanic _ _ _ _)
+       · exact PlanNoPanic.stuck _)
     | plan_no_panic
   all_goals first
     | exact mapAssignValue_commit_noPanic _ _ _ _ _ _
     | plan_no_panic
 
+/-- The one text of the targeted wide operators, at any target check: every commit it returns
+is panic-free. -/
+theorem applyStmtOpValue_planWith_commit_noPanic (check : Except Stop Unit) (s : Store)
+    (ch : Choices) (op : StmtOp) (nt : Nat) (vs : List GoValue) :
+    PlanNoPanic (applyStmtOpValue.planWith ctx check s ch op nt vs) := by
+  rw [applyStmtOpValue.planWith.eq_def]
+  split
+  · plan_no_panic
+  · plan_no_panic
+  · refine PlanNoPanic.bind fun c hc => PlanNoPanic.pure fun s' => ?_
+    unfold Commit.valueWithStream
+    refine NoPanic.bind (applyStmtOpValueCore_planWith_commit_noPanic _ _ _ _ c hc s') fun p => ?_
+    obtain ⟨_, _, _⟩ := p
+    exact NoPanic.pure _
+
+/-- The store into the target after a panic-free value commit is panic-free (the
+stream-threading form). -/
+theorem PlanNoPanic.targeted {tv : GoValue}
+    {p : Except Stop (Commit (GoValue × Store × Choices × List PickRecord × AccessTrace))}
+    (hp : PlanNoPanic p) : PlanNoPanic (applyStmtOp.targeted ctx tv p) := by
+  unfold applyStmtOp.targeted
+  refine PlanNoPanic.bind fun c hc => PlanNoPanic.bind fun loc _ => PlanNoPanic.pure fun s => ?_
+  unfold storeValueInto storeValue
+  exact NoPanic.bind (hp c hc s) fun r => NoPanic.map _ (Mem.store_noPanic _ _ _)
+
 theorem applyStmtOp_commit_noPanic (s : Store) (ch : Choices) (op : StmtOp) (nt : Nat)
     (vs : List GoValue) : PlanNoPanic (applyStmtOp.plan ctx s ch op nt vs) := by
   rw [applyStmtOp.plan.eq_def]
   split
-  · plan_no_panic
-  · -- the `[0, n)` draw (unit 5b): the consult, then one `int` store or nothing
-    plan_no_panic
+  · -- appendSlice: its value form, then the store
+    split
+    · exact PlanNoPanic.targeted (applyStmtOpValue_planWith_commit_noPanic _ _ _ _ _ _)
+    · exact PlanNoPanic.stuck _
+  · -- the `[0, n)` draw (unit 5b): the value form with its value dropped, or then the store
+    split
+    · intro c hc s'
+      cases hp : applyStmtOpValue.plan ctx s ch .randIntn nt [GoValue.int _ .int] with
+      | error e => rw [hp] at hc; cases hc
+      | ok cv =>
+        rw [hp] at hc
+        obtain rfl := Except.ok.inj hc
+        exact NoPanic.map _ (applyStmtOpValue_planWith_commit_noPanic _ _ _ _ _ _ cv hp s')
+    · exact PlanNoPanic.targeted (applyStmtOpValue_planWith_commit_noPanic _ _ _ _ _ _)
+    · exact PlanNoPanic.stuck _
   · -- every other head: the core's commit, lifted beside the stream
     refine PlanNoPanic.bind fun c hc => PlanNoPanic.pure fun s' => ?_
     unfold Commit.withStream
@@ -1562,20 +1621,104 @@ theorem applySyncOp_try_nopop {σ : Store} {op : SyncOp} {targets : List Assigne
   rw [applySyncOp_try_stream ht hl hc ch, Choices.consumeAt_le_one hw]
   simp [PickRecord.ofPick, hw]
 
-/-- A non-spilling append: the plan is one stream-free commit lifted beside the stream
-(C1 S3: the plan-level restatement of the retired `applyStmtOp_appendSlice_nospill`). -/
-theorem applyStmtOp_plan_appendSlice_nospill {σ : Store} {elem : Ty} {nt : Nat}
-    {vs : List GoValue} (hw : appendSpill? ctx σ elem vs = none) :
-    ∃ r : Except Stop (Commit (Store × AccessTrace)), ∀ ch : Choices,
-      applyStmtOp.plan ctx σ ch (.appendSlice elem) nt vs = r.map (Commit.withStream ch []) := by
+/-! #### A targeted operator's stream shape, from its value form's
+
+The value form's plan is a stream-free value commit lifted beside the stream
+(`Commit.valueWithStream`); the store into the target commutes with that lift. -/
+
+/-- The check a targeted arm runs is its target's `valueAsLoc`. -/
+theorem targetCheck_of_loc {tv : GoValue} {loc : Loc} (h : valueAsLoc tv = .ok loc) :
+    targetCheck tv = .ok () := by
+  simp only [targetCheck, h, except_bind_ok]; rfl
+
+theorem targetCheck_error {tv : GoValue} {e : Stop} (h : valueAsLoc tv = .error e) :
+    targetCheck tv = .error e := by
+  simp only [targetCheck, h]; rfl
+
+theorem targetCheck_ok {tv : GoValue} {u : Unit} (h : targetCheck tv = .ok u) :
+    ∃ loc, valueAsLoc tv = .ok loc := by
+  cases hl : valueAsLoc tv with
+  | error e => rw [targetCheck_error hl] at h; cases h
+  | ok loc => exact ⟨loc, rfl⟩
+
+/-- At a target that is an address, a targeted operator is its value plan with the store
+appended to each commit. -/
+theorem applyStmtOpCore.targeted_of_loc {tv : GoValue} {loc : Loc}
+    (h : valueAsLoc tv = .ok loc) (p : Except Stop (Commit (GoValue × Store × AccessTrace))) :
+    applyStmtOpCore.targeted ctx tv p = p.map (storeValueCoreInto ctx loc) := by
+  unfold applyStmtOpCore.targeted
+  cases p with
+  | error e => rfl
+  | ok c => simp only [except_bind_ok, h]; rfl
+
+theorem applyStmtOp.targeted_of_loc {tv : GoValue} {loc : Loc} (h : valueAsLoc tv = .ok loc)
+    (p : Except Stop (Commit (GoValue × Store × Choices × List PickRecord × AccessTrace))) :
+    applyStmtOp.targeted ctx tv p = p.map (storeValueInto ctx loc) := by
+  unfold applyStmtOp.targeted
+  cases p with
+  | error e => rfl
+  | ok c => simp only [except_bind_ok, h]; rfl
+
+/-- The store into the target commutes with the lift beside the stream. -/
+theorem storeValueInto_valueWithStream (loc : Loc) (ch : Choices) (ps : List PickRecord)
+    (c : Commit (GoValue × Store × AccessTrace)) :
+    storeValueInto ctx loc (Commit.valueWithStream ch ps c)
+      = Commit.withStream ch ps (storeValueCoreInto ctx loc c) := by
+  funext s
+  unfold storeValueInto Commit.valueWithStream Commit.withStream storeValueCoreInto storeValue
+    storeValueCore
+  cases c s with
+  | error e => rfl
+  | ok r =>
+    obtain ⟨v, s₁, tr⟩ := r
+    simp only [except_bind_ok]
+    show _ <$> Mem.store ctx s₁ loc v = (_ <$> Mem.store ctx s₁ loc v) >>= _
+    cases Mem.store ctx s₁ loc v <;> rfl
+
+/-- A targeted operator whose value plan is a stream-free plan lifted beside the stream is the
+stream-free targeted operator, lifted. -/
+theorem applyStmtOp.targeted_lift (tv : GoValue) (ch : Choices) (ps : List PickRecord)
+    (r : Except Stop (Commit (GoValue × Store × AccessTrace))) :
+    applyStmtOp.targeted ctx tv (r.map (Commit.valueWithStream ch ps))
+      = (applyStmtOpCore.targeted ctx tv r).map (Commit.withStream ch ps) := by
+  unfold applyStmtOp.targeted applyStmtOpCore.targeted
+  cases r with
+  | error e => rfl
+  | ok c =>
+    simp only [Except.map, except_bind_ok]
+    cases valueAsLoc tv with
+    | error e => rfl
+    | ok loc =>
+      simp only [except_bind_ok]
+      exact congrArg Except.ok (storeValueInto_valueWithStream loc ch ps c)
+
+/-- A value commit with its value dropped, stream-free form (`dropValue`'s twin). -/
+def dropValueCore (c : Commit (GoValue × Store × AccessTrace)) : Commit (Store × AccessTrace) :=
+  fun s => (fun r => r.2) <$> c s
+
+theorem dropValue_valueWithStream (ch : Choices) (ps : List PickRecord)
+    (c : Commit (GoValue × Store × AccessTrace)) :
+    dropValue (Commit.valueWithStream ch ps c) = Commit.withStream ch ps (dropValueCore c) := by
+  funext s
+  unfold dropValue Commit.valueWithStream Commit.withStream dropValueCore
+  cases c s with
+  | error e => rfl
+  | ok r => obtain ⟨v, s₁, tr⟩ := r; rfl
+
+/-- A non-spilling append, in the one text: the value plan is one stream-free value commit
+lifted beside the stream. -/
+theorem applyStmtOpValue_planWith_appendSlice_nospill {σ : Store} {elem : Ty} {nt : Nat}
+    {tv : GoValue} {vs : List GoValue} (hw : appendSpill? ctx σ elem (tv :: vs) = none) :
+    ∃ r : Except Stop (Commit (GoValue × Store × AccessTrace)), ∀ ch : Choices,
+      applyStmtOpValue.planWith ctx (targetCheck tv) σ ch (.appendSlice elem) nt vs
+        = r.map (Commit.valueWithStream ch []) := by
   match vs, hw with
   | [], _ => exact ⟨.error (.stuck "malformed appendSlice operands"), fun _ => rfl⟩
   | [_], _ => exact ⟨.error (.stuck "malformed appendSlice operands"), fun _ => rfl⟩
-  | [_, _], _ => exact ⟨.error (.stuck "malformed appendSlice operands"), fun _ => rfl⟩
-  | _ :: _ :: _ :: _ :: _, _ => exact ⟨.error (.stuck "malformed appendSlice operands"), fun _ => rfl⟩
-  | [tv, sliceV, elemsV], hw =>
+  | _ :: _ :: _ :: _, _ => exact ⟨.error (.stuck "malformed appendSlice operands"), fun _ => rfl⟩
+  | [sliceV, elemsV], hw =>
     unfold appendSpill? at hw
-    unfold applyStmtOp.plan
+    unfold applyStmtOpValue.planWith
     dsimp only
     cases hsl : valueAsSlice sliceV with
     | error e => exact ⟨.error e, fun _ => rfl⟩
@@ -1599,17 +1742,16 @@ theorem applyStmtOp_plan_appendSlice_nospill {σ : Store} {elem : Ty} {nt : Nat}
     obtain ⟨elemValues, trE⟩ := pE
     simp only [except_bind_ok]
     cases htl : valueAsLoc tv with
-    | error e => exact ⟨.error e, fun _ => rfl⟩
+    | error e => exact ⟨.error e, fun _ => by rw [targetCheck_error htl]; rfl⟩
     | ok tloc =>
-    simp only [except_bind_ok]
+    simp only [targetCheck_of_loc htl, except_bind_ok]
     simp only [hsl, hel, hv1, hv2, hvis, htl] at hw
     by_cases hcap : slice.len + elemValues.size ≤ slice.cap
     · simp only [ite_eq_left hcap]
       exact ⟨.ok fun s => do
           let (current, trW) ← Mem.storeRun ctx s slice slice.len elemValues.toList
-          let (s', trT) ← Mem.store ctx current tloc
-            (.slice { slice with len := slice.len + elemValues.size })
-          pure (s', trE ++ trW ++ trT), fun ch => rfl⟩
+          pure (GoValue.slice { slice with len := slice.len + elemValues.size }, current, trE ++ trW),
+        fun ch => rfl⟩
     · simp only [ite_eq_right hcap]
       cases hts : tySizeBytes ctx.types elem with
       | error e => exact ⟨.error e, fun _ => rfl⟩
@@ -1629,23 +1771,37 @@ theorem applyStmtOp_plan_appendSlice_nospill {σ : Store} {elem : Ty} {nt : Nat}
         | error e => exact ⟨.error e, fun _ => rfl⟩
         | ok oldValues => rw [hold] at hw; cases hw
 
-/-- **The spill's pop** (C1 S3, the plan-level restatement of the retired
-`applyStmtOp_appendSlice_spill`): at `appendSpill? = some w` the plan reaches the
-consult and is a function `g` of the `appendSpill` pick alone, lifted beside the site's
-pop at bound `w` — and `g` never raises a recoverable panic (the post-consult tail is the
-fresh backing's panic-free construction; the COMMIT's panic-freeness is
-`applyStmtOp_commit_noPanic`, for EVERY target — the former root-target proviso is gone). -/
-theorem applyStmtOp_plan_appendSlice_spill {σ : Store} {elem : Ty} {nt : Nat}
-    {vs : List GoValue} {w : Nat} (hw : appendSpill? ctx σ elem vs = some w) :
-    ∃ g : Nat → Except Stop (Commit (Store × AccessTrace)),
-      (∀ ch : Choices,
-        applyStmtOp.plan ctx σ ch (.appendSlice elem) nt vs
+/-- A non-spilling append: the plan is one stream-free commit lifted beside the stream
+(C1 S3: the plan-level restatement of the retired `applyStmtOp_appendSlice_nospill`). -/
+theorem applyStmtOp_plan_appendSlice_nospill {σ : Store} {elem : Ty} {nt : Nat}
+    {vs : List GoValue} (hw : appendSpill? ctx σ elem vs = none) :
+    ∃ r : Except Stop (Commit (Store × AccessTrace)), ∀ ch : Choices,
+      applyStmtOp.plan ctx σ ch (.appendSlice elem) nt vs = r.map (Commit.withStream ch []) := by
+  match vs, hw with
+  | [], _ => exact ⟨.error (.stuck "malformed appendSlice operands"), fun _ => rfl⟩
+  | tv :: vs, hw =>
+    obtain ⟨r, hr⟩ := applyStmtOpValue_planWith_appendSlice_nospill (nt := nt) hw
+    refine ⟨applyStmtOpCore.targeted ctx tv r, fun ch => ?_⟩
+    unfold applyStmtOp.plan
+    dsimp only
+    rw [hr ch, applyStmtOp.targeted_lift]
+
+/-- The spill's pop, in the one text: at `appendSpill? = some w` the target is an address, the
+value plan reaches the consult and is a function `g` of the `appendSpill` pick alone, lifted
+beside the site's pop at bound `w`, and `g` never raises a recoverable panic. -/
+theorem applyStmtOpValue_planWith_appendSlice_spill {σ : Store} {elem : Ty} {nt : Nat}
+    {tv : GoValue} {vs : List GoValue} {w : Nat}
+    (hw : appendSpill? ctx σ elem (tv :: vs) = some w) :
+    ∃ (tloc : Loc) (g : Nat → Except Stop (Commit (GoValue × Store × AccessTrace))),
+      valueAsLoc tv = .ok tloc
+      ∧ (∀ ch : Choices,
+        applyStmtOpValue.planWith ctx (targetCheck tv) σ ch (.appendSlice elem) nt vs
           = (g (Choices.consumeAt .appendSpill w ch).1).map
-              (Commit.withStream (Choices.consumeAt .appendSpill w ch).2
+              (Commit.valueWithStream (Choices.consumeAt .appendSpill w ch).2
                 [⟨.appendSpill, w, (Choices.consumeAt .appendSpill w ch).1⟩]))
       ∧ (∀ pick, NoPanic (g pick)) := by
   match vs, hw with
-  | [tv, sliceV, elemsV], hw =>
+  | [sliceV, elemsV], hw =>
     unfold appendSpill? at hw
     cases hsl : valueAsSlice sliceV with
     | error e => simp [hsl] at hw
@@ -1688,11 +1844,11 @@ theorem applyStmtOp_plan_appendSlice_spill {σ : Store} {elem : Ty} {nt : Nat}
     rw [hold] at hw
     simp only [Option.some.injEq] at hw
     subst hw
-    unfold applyStmtOp.plan
+    unfold applyStmtOpValue.planWith
     dsimp only
-    simp only [hsl, hel, hv1, hv2, hvis, htl, except_bind_ok, ite_eq_right hcap, hts, ite_eq_right hr16,
-      hhp, hold]
-    refine ⟨fun extra => ?_, fun ch => ?_, fun pick => ?_⟩
+    simp only [hsl, hel, hv1, hv2, hvis, targetCheck_of_loc htl, except_bind_ok, ite_eq_right hcap,
+      hts, ite_eq_right hr16, hhp, hold]
+    refine ⟨tloc, fun extra => ?_, rfl, fun ch => ?_, fun pick => ?_⟩
     · exact do
         let newCap := appendSpillCapAt elemSize pointerful slice.cap (slice.len + elemValues.size) extra
         -- The footprint refusal on the realized capacity (G21): part of the
@@ -1701,9 +1857,7 @@ theorem applyStmtOp_plan_appendSlice_spill {σ : Store} {elem : Ty} {nt : Nat}
         let backing ← buildAppendBackingValue ctx elem oldValues elemValues newCap
         pure fun s => do
           let (base, current) ← Store.alloc ctx s backing (.array newCap elem)
-          let (s', trT) ← Mem.store ctx current tloc
-            (.slice { base := some base, offset := 0, len := slice.len + elemValues.size, cap := newCap })
-          pure (s', trE ++ trO ++ trT)
+          pure (GoValue.slice { base := some base, offset := 0, len := slice.len + elemValues.size, cap := newCap }, current, trE ++ trO)
     · have hw1 := one_lt_appendSpillWidth slice.cap (slice.len + elemValues.size)
       simp only [Choices.consumeAtE_eq, PickRecord.ofPick, ite_eq_right (Nat.not_le_of_lt hw1)]
       rcases hc : Choices.consumeAt .appendSpill (appendSpillWidth slice.cap (slice.len + elemValues.size)) ch
@@ -1715,6 +1869,32 @@ theorem applyStmtOp_plan_appendSlice_spill {σ : Store} {elem : Ty} {nt : Nat}
         cases buildAppendBackingValue ctx elem oldValues elemValues _ <;> rfl
     · exact NoPanic.bind (appendSpillFootprintCheck_noPanic _ _ _) fun _ =>
         NoPanic.bind (buildAppendBackingValue_noPanic _ _ _ _) fun _ => NoPanic.pure _
+
+/-- **The spill's pop** (C1 S3, the plan-level restatement of the retired
+`applyStmtOp_appendSlice_spill`): at `appendSpill? = some w` the plan reaches the
+consult and is a function `g` of the `appendSpill` pick alone, lifted beside the site's
+pop at bound `w` — and `g` never raises a recoverable panic (the post-consult tail is the
+fresh backing's panic-free construction; the COMMIT's panic-freeness is
+`applyStmtOp_commit_noPanic`, for EVERY target — the former root-target proviso is gone). -/
+theorem applyStmtOp_plan_appendSlice_spill {σ : Store} {elem : Ty} {nt : Nat}
+    {vs : List GoValue} {w : Nat} (hw : appendSpill? ctx σ elem vs = some w) :
+    ∃ g : Nat → Except Stop (Commit (Store × AccessTrace)),
+      (∀ ch : Choices,
+        applyStmtOp.plan ctx σ ch (.appendSlice elem) nt vs
+          = (g (Choices.consumeAt .appendSpill w ch).1).map
+              (Commit.withStream (Choices.consumeAt .appendSpill w ch).2
+                [⟨.appendSpill, w, (Choices.consumeAt .appendSpill w ch).1⟩]))
+      ∧ (∀ pick, NoPanic (g pick)) := by
+  match vs, hw with
+  | tv :: vs, hw =>
+    obtain ⟨tloc, g, htl, hg, hnp⟩ := applyStmtOpValue_planWith_appendSlice_spill (nt := nt) hw
+    refine ⟨fun pick => applyStmtOpCore.targeted ctx tv (g pick), fun ch => ?_, fun pick => ?_⟩
+    · unfold applyStmtOp.plan
+      dsimp only
+      rw [hg ch, applyStmtOp.targeted_lift]
+    · show NoPanic (applyStmtOpCore.targeted ctx tv (g pick))
+      rw [applyStmtOpCore.targeted_of_loc htl]
+      exact NoPanic.map _ (hnp pick)
 
 /-! ### The `[0, n)` draw's stream lemmas (`Stmt.randIntn`, window unit 5b, 2026-09-30) -/
 
@@ -1746,6 +1926,62 @@ theorem intnBound?_some {vs : List GoValue} {w : Nat} (h : intnBound? vs = some 
 theorem intnBound?_gt_one {vs : List GoValue} {w : Nat} (h : intnBound? vs = some w) : 1 < w := by
   rcases intnBound?_some h with ⟨_, n, _, -, -, h2, rfl⟩ | ⟨n, -, h2, rfl⟩ <;> omega
 
+/-- The `[0, n)` draw of the one text at a non-popping instance: a malformed operand list, a
+check that refuses, a forged bound `≤ 0`, or the bound `1`. -/
+theorem applyStmtOpValue_planWith_randIntn_nodraw {check : Except Stop Unit} {σ : Store}
+    {nt : Nat} {vs : List GoValue}
+    (hw : check = .ok () → ∀ n : Int, vs = [.int n .int] → ¬ 2 ≤ n) :
+    ∃ r : Except Stop (Commit (GoValue × Store × AccessTrace)), ∀ ch : Choices,
+      applyStmtOpValue.planWith ctx check σ ch .randIntn nt vs
+        = r.map (Commit.valueWithStream ch []) := by
+  unfold applyStmtOpValue.planWith
+  dsimp only
+  split
+  · rename_i n
+    cases hck : check with
+    | error e => exact ⟨.error e, fun _ => rfl⟩
+    | ok u =>
+      have hn2 : ¬ 2 ≤ n := hw hck n rfl
+      by_cases hlt : n < 1
+      · refine ⟨.error (.stuck s!"rand-intn: bound {n} ≤ 0 reached the draw (the lowering's guard was bypassed — forged wire)"),
+          fun ch => ?_⟩
+        simp only [except_bind_ok, ite_eq_left hlt]
+        rfl
+      · have hn1 : n.toNat ≤ 1 := by omega
+        refine ⟨.ok (fun s => return (.int 0 .int, s, [])), fun ch => ?_⟩
+        simp only [except_bind_ok, ite_eq_right hlt, Choices.consumeAtE_le_one hn1]
+        rfl
+  · exact ⟨.error (.stuck "malformed rand-intn operands (expected [target address,] an int bound)"),
+      fun _ => rfl⟩
+
+/-- The draw's pop, in the one text: past its check, at a bound `n ≥ 2`, the value plan is the
+`intn` pop at `n.toNat` and the pick as the value. -/
+theorem applyStmtOpValue_planWith_randIntn_draw {check : Except Stop Unit} {σ : Store}
+    {nt : Nat} {n : Int} (hck : check = .ok ()) (h2 : 2 ≤ n) (ch : Choices) :
+    applyStmtOpValue.planWith ctx check σ ch .randIntn nt [.int n .int]
+      = .ok (Commit.valueWithStream (Choices.consumeAt .intn n.toNat ch).2
+          [⟨.intn, n.toNat, (Choices.consumeAt .intn n.toNat ch).1⟩]
+          (fun s => return (.int (Choices.consumeAt .intn n.toNat ch).1 .int, s, []))) := by
+  have hlt : ¬ n < 1 := by omega
+  have hw1 : ¬ n.toNat ≤ 1 := by omega
+  unfold applyStmtOpValue.planWith
+  dsimp only
+  simp only [hck, except_bind_ok, ite_eq_right hlt, Choices.consumeAtE_eq, PickRecord.ofPick,
+    ite_eq_right hw1]
+  rcases hc : Choices.consumeAt .intn n.toNat ch with ⟨pick, rest⟩
+  rfl
+
+/-- The `[0, n)` draw with a target and at least one more operand is the targeted form. -/
+theorem applyStmtOp_plan_randIntn_targeted {σ : Store} {ch : Choices} {nt : Nat} (tv v : GoValue)
+    (vs : List GoValue) :
+    applyStmtOp.plan ctx σ ch .randIntn nt (tv :: v :: vs)
+      = applyStmtOp.targeted ctx tv
+          (applyStmtOpValue.planWith ctx (targetCheck tv) σ ch .randIntn nt (v :: vs)) := by
+  unfold applyStmtOp.plan
+  cases tv with
+  | int n k => cases k <;> rfl
+  | _ => rfl
+
 /-- The `[0, n)` draw at a NON-popping instance (`intnBound? = none`: a malformed
 operand shape, a target that is not an address, a forged bound `≤ 0`, or the bound
 `1`) is stream-oblivious — the refusal or panic ahead of the consult, or the bound-1
@@ -1755,40 +1991,30 @@ theorem applyStmtOp_plan_randIntn_nodraw {σ : Store} {nt : Nat} {vs : List GoVa
     ∃ r : Except Stop (Commit (Store × AccessTrace)), ∀ ch : Choices,
       applyStmtOp.plan ctx σ ch .randIntn nt vs = r.map (Commit.withStream ch []) := by
   unfold applyStmtOp.plan
-  dsimp only
   split
-  · rename_i tv n
+  · -- the discarded-result shape
+    rename_i n
     simp only [intnBound?] at hw
-    cases htl : valueAsLoc tv with
-    | error e => exact ⟨.error e, fun _ => rfl⟩
-    | ok tloc =>
-      simp only [htl] at hw
-      by_cases hlt : n < 1
-      · refine ⟨.error (.stuck s!"rand-intn: bound {n} ≤ 0 reached the draw (the lowering's guard was bypassed — forged wire)"),
-          fun ch => ?_⟩
-        simp only [except_bind_ok, ite_eq_left hlt]
-        rfl
-      · have hn2 : ¬ 2 ≤ n := by
-          intro h2; rw [ite_eq_left h2] at hw; cases hw
-        have hn1 : n.toNat ≤ 1 := by omega
-        refine ⟨.ok (fun s => do
-            let (s', trT) ← Mem.store ctx s tloc (.int 0 .int)
-            return (s', trT)), fun ch => ?_⟩
-        simp only [except_bind_ok, ite_eq_right hlt, Choices.consumeAtE_le_one hn1]
-        rfl
-  · rename_i n
-    simp only [intnBound?] at hw
-    by_cases hlt : n < 1
-    · refine ⟨.error (.stuck s!"rand-intn: bound {n} ≤ 0 reached the draw (the lowering's guard was bypassed — forged wire)"),
-        fun ch => ?_⟩
-      simp only [ite_eq_left hlt]
-      rfl
-    · have hn2 : ¬ 2 ≤ n := by
-        intro h2; rw [ite_eq_left h2] at hw; cases hw
-      have hn1 : n.toNat ≤ 1 := by omega
-      refine ⟨.ok (fun s => return (s, [])), fun ch => ?_⟩
-      simp only [ite_eq_right hlt, Choices.consumeAtE_le_one hn1]
-      rfl
+    have hn2 : ¬ 2 ≤ n := by
+      intro h2; rw [ite_eq_left h2] at hw; cases hw
+    obtain ⟨r, hr⟩ := applyStmtOpValue_planWith_randIntn_nodraw (ctx := ctx) (check := pure ())
+      (σ := σ) (nt := nt) (vs := [.int n .int]) (fun _ m hm => by cases hm; exact hn2)
+    refine ⟨r.map dropValueCore, fun ch => ?_⟩
+    unfold applyStmtOpValue.plan
+    rw [hr ch]
+    cases r with
+    | error e => rfl
+    | ok c => exact congrArg Except.ok (dropValue_valueWithStream ch [] c)
+  · -- the target shape
+    rename_i tv vs' hne
+    obtain ⟨r, hr⟩ := applyStmtOpValue_planWith_randIntn_nodraw (ctx := ctx)
+      (check := targetCheck tv) (σ := σ) (nt := nt) (vs := vs') (fun hck m hm h2 => by
+        subst hm
+        obtain ⟨loc, hl⟩ := targetCheck_ok hck
+        simp only [intnBound?, hl, ite_eq_left h2] at hw
+        cases hw)
+    refine ⟨applyStmtOpCore.targeted ctx tv r, fun ch => ?_⟩
+    rw [hr ch, applyStmtOp.targeted_lift]
   · exact ⟨.error (.stuck "malformed rand-intn operands (expected [target address,] an int bound)"),
       fun _ => rfl⟩
 
@@ -1806,25 +2032,20 @@ theorem applyStmtOp_plan_randIntn_draw {σ : Store} {nt : Nat} {vs : List GoValu
               (Commit.withStream (Choices.consumeAt .intn w ch).2
                 [⟨.intn, w, (Choices.consumeAt .intn w ch).1⟩]))
       ∧ (∀ pick, NoPanic (g pick)) := by
-  have hw1 := intnBound?_gt_one hw
   rcases intnBound?_some hw with ⟨tv, n, tloc, rfl, htl, h2, rfl⟩ | ⟨n, rfl, h2, rfl⟩
-  · have hlt : ¬ n < 1 := by omega
+  · refine ⟨fun pick => .ok (storeValueCoreInto ctx tloc
+        (fun s => return (.int pick .int, s, []))), fun ch => ?_, fun pick => NoPanic.ok _⟩
+    rw [applyStmtOp_plan_randIntn_targeted,
+      applyStmtOpValue_planWith_randIntn_draw (targetCheck_of_loc htl) h2,
+      applyStmtOp.targeted_of_loc htl]
+    exact congrArg Except.ok (storeValueInto_valueWithStream tloc _ _ _)
+  · refine ⟨fun pick => .ok (dropValueCore (fun s => return (.int pick .int, s, []))),
+      fun ch => ?_, fun pick => NoPanic.ok _⟩
     unfold applyStmtOp.plan
     dsimp only
-    simp only [htl, except_bind_ok, ite_eq_right hlt, Choices.consumeAtE_eq, PickRecord.ofPick,
-      ite_eq_right (Nat.not_le_of_lt hw1)]
-    refine ⟨fun pick => .ok (fun s => do
-        let (s', trT) ← Mem.store ctx s tloc (.int pick .int)
-        return (s', trT)), fun ch => ?_, fun pick => NoPanic.ok _⟩
-    rcases hc : Choices.consumeAt .intn n.toNat ch with ⟨pick, rest⟩
-    rfl
-  · have hlt : ¬ n < 1 := by omega
-    unfold applyStmtOp.plan
-    dsimp only
-    simp only [ite_eq_right hlt, Choices.consumeAtE_eq, PickRecord.ofPick, ite_eq_right (Nat.not_le_of_lt hw1)]
-    refine ⟨fun _ => .ok (fun s => return (s, [])), fun ch => ?_, fun pick => NoPanic.ok _⟩
-    rcases hc : Choices.consumeAt .intn n.toNat ch with ⟨pick, rest⟩
-    rfl
+    unfold applyStmtOpValue.plan
+    rw [applyStmtOpValue_planWith_randIntn_draw (check := pure ()) rfl h2]
+    exact congrArg Except.ok (dropValue_valueWithStream _ _ _)
 
 /-! ### The conversion funnel's stream lemmas (`ChoiceSite.convCap`, R3 / b6, 2026-10-07)
 

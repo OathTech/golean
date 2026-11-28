@@ -722,27 +722,81 @@ theorem applyStmtOp_plan_tame {s : Store} {ch : Choices} {op : StmtOp} {nt : Nat
   unfold applyStmtOp.plan
   errp
 
--- The `errp` descent over the WHOLE unfolded body of a many-armed apply in one declaration
--- (every leaf tries the registered `errp_leaf` lemmas by backtracking), so the per-arm costs
--- sum against one budget: fails at the default 200000, passes at 400000 (measured 2026-10-26, lane core/dc12-warnings-1026); 2x the
--- measured need. The split that would retire it is a per-op lemma family, not attempted.
-set_option maxHeartbeats 800000 in
-theorem applyStmtOpCore_plan_commitOk {s : Store} {op : StmtOp} {vs : List GoValue} :
-    CommitOk (applyStmtOpCore.plan ctx s op vs) := by
-  unfold CommitOk applyStmtOpCore.plan
+/-- The one text of the stream-free targeted wide operators, at any target check: its commits
+are tame. -/
+theorem applyStmtOpValueCore_planWith_commitOk {check : Except Stop Unit} {s : Store}
+    {op : StmtOp} {vs : List GoValue} :
+    CommitOk (applyStmtOpValueCore.planWith ctx check s op vs) := by
+  unfold CommitOk applyStmtOpValueCore.planWith
   okp
   all_goals (try (intro s; (try dsimp only); errp))
 
-theorem applyStmtOp_plan_commitOk {s : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
-    {vs : List GoValue} : CommitOk (applyStmtOp.plan ctx s ch op nt vs) := by
-  unfold CommitOk applyStmtOp.plan
+/-- The store into the target after a tame value commit is tame. -/
+theorem CommitOk.targetedCore {tv : GoValue}
+    {p : Except Stop (Commit (GoValue × Store × AccessTrace))} (hp : CommitOk p) :
+    CommitOk (applyStmtOpCore.targeted ctx tv p) := by
+  unfold CommitOk applyStmtOpCore.targeted
+  refine OkP.bind_eq fun c hc => OkP.bind_eq fun loc _ => OkP.pure fun s => ?_
+  unfold storeValueCoreInto storeValueCore
+  exact ErrP.bind (hp c hc s) fun r => ErrP.map (by errp)
+
+theorem applyStmtOpCore_plan_commitOk {s : Store} {op : StmtOp} {vs : List GoValue} :
+    CommitOk (applyStmtOpCore.plan ctx s op vs) := by
+  unfold applyStmtOpCore.plan
+  split
+  all_goals first
+    | (split
+       · exact CommitOk.targetedCore applyStmtOpValueCore_planWith_commitOk
+       · exact fun _ h => by cases h)
+    | (unfold CommitOk
+       okp
+       all_goals (try (intro s; (try dsimp only); errp)))
+
+/-- The one text of the targeted wide operators, at any target check: its commits are tame. -/
+theorem applyStmtOpValue_planWith_commitOk {check : Except Stop Unit} {s : Store} {ch : Choices}
+    {op : StmtOp} {nt : Nat} {vs : List GoValue} :
+    CommitOk (applyStmtOpValue.planWith ctx check s ch op nt vs) := by
+  unfold CommitOk applyStmtOpValue.planWith
   split
   · okp
     all_goals (try (intro s; (try dsimp only); errp))
-  · -- the `[0, n)` draw (unit 5b): the consult, then one `int` store or a pure return — tame commits
-    okp
+  · okp
     all_goals (try (intro s; (try dsimp only); errp))
   · refine OkP.bind_eq (fun c hc => OkP.pure (fun s' => ?_))
+    unfold Commit.valueWithStream
+    exact ErrP.bind (applyStmtOpValueCore_planWith_commitOk c hc s') (fun _ => ErrP.pure)
+
+/-- The store into the target after a tame value commit is tame (the stream-threading form). -/
+theorem CommitOk.targeted {tv : GoValue}
+    {p : Except Stop (Commit (GoValue × Store × Choices × List PickRecord × AccessTrace))}
+    (hp : CommitOk p) : CommitOk (applyStmtOp.targeted ctx tv p) := by
+  unfold CommitOk applyStmtOp.targeted
+  refine OkP.bind_eq fun c hc => OkP.bind_eq fun loc _ => OkP.pure fun s => ?_
+  unfold storeValueInto storeValue
+  exact ErrP.bind (hp c hc s) fun r => ErrP.map (by errp)
+
+theorem applyStmtOp_plan_commitOk {s : Store} {ch : Choices} {op : StmtOp} {nt : Nat}
+    {vs : List GoValue} : CommitOk (applyStmtOp.plan ctx s ch op nt vs) := by
+  unfold applyStmtOp.plan
+  split
+  · -- appendSlice: its value form, then the store
+    split
+    · exact CommitOk.targeted applyStmtOpValue_planWith_commitOk
+    · exact fun _ h => by cases h
+  · -- the `[0, n)` draw (unit 5b): the value form with its value dropped, or then the store
+    split
+    · intro c hc
+      cases hp : applyStmtOpValue.plan ctx s ch .randIntn nt [GoValue.int _ .int] with
+      | error e => rw [hp] at hc; cases hc
+      | ok cv =>
+        rw [hp] at hc
+        cases hc
+        intro s'
+        exact ErrP.map (applyStmtOpValue_planWith_commitOk cv hp s')
+    · exact CommitOk.targeted applyStmtOpValue_planWith_commitOk
+    · exact fun _ h => by cases h
+  · unfold CommitOk
+    refine OkP.bind_eq (fun c hc => OkP.pure (fun s' => ?_))
     unfold Commit.withStream
     exact ErrP.bind (applyStmtOpCore_plan_commitOk c hc s') (fun _ => ErrP.pure)
 
