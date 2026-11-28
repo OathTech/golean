@@ -1,0 +1,150 @@
+# "Memory is symbolic": design note
+
+2026-11-28, [AGENT] lane `design/symbolic-memory-1128`. A proposal for the owner. Nothing here
+is decided, and nothing here is built.
+
+The direction is the [USER]'s (2026-11-27, restated 2026-11-28): the semantics should not let a
+program's behaviour depend on WHICH address a cell happened to get, and that should be a theorem.
+The owner also asked that the customer be asked which form is useful to it. The raft-proofs
+session answered on 2026-11-28; its answer is that session's recommendation, relayed, not an
+owner decision, and §2 follows it where it is specific.
+
+## 1. Why the customer wants it
+
+raft-proofs lifts programs through layers. In its current layer a local whose address is never
+taken stays in the store as a `HeapCell.dead` hole, so the addresses of the layer above equal the
+machine's. The next layer removes the holes. The two stores then have different sizes, and the
+live cells of one sit at different numbers in the other, with the holes interleaved. To relate
+runs across that step the customer needs the machine's operations to commute with a renaming of
+addresses.
+
+## 2. The statement proposed
+
+**The renaming.** A partial injection `π : Addr → Option Addr` between the LIVE cells of two
+stores. It is not a bijection of one address space, not a shift, and not required to preserve
+order. It acts on a location by renaming the base address and keeping the path, and through that
+on values, heap cells, environments, continuations, configurations, access traces and step
+labels.
+
+**The relation.** Two states are related under `π` when every address in the domain of `π` holds
+a cell whose image under `π` is the cell at the image address, and the two configurations are
+each other's image. Cells outside `π` (dead cells, on either side) are not constrained.
+
+**The premise is closure, not `NoDead`.** Every address that occurs in the related values, cells,
+frames and continuation is in the domain of `π`. The customer's stores have dead cells by
+construction, so a `NoDead` premise would make the theorem unusable for it. Closure replaces the
+bound `locSup ≤ nextAddr` of `StateWf` in this role.
+
+**The conclusion, per operation.** For related, closed inputs:
+
+- the left side returns a result exactly when the right side does, and then there is `π' ⊇ π`
+  under which the results are related and closed. `π'` extends `π` only by the addresses the
+  operation allocated: the fresh address on the left is related to the fresh address on the
+  right, and these are different numbers (each is its own store's size);
+- the choice stream consumed, the stream left and the pick records are EQUAL on the two sides.
+  A `PickRecord` is a site, a bound and a pick and holds no address;
+- a panic on one side is the same panic, with the same text, on the other;
+- a refusal (`stuck`, `unsupported`, `internal`) on one side is a refusal on the other. The
+  proposal is to state the same constructor and leave the text free, because about 130 refusal
+  texts print a location with `repr` (§3, E).
+
+**Levels, in order.** (1) The memory primitives: `Mem.load`, `Mem.store`, `Mem.storeElems`,
+`Mem.storeRun`, `Store.alloc`, `Store.allocCell`, the map and channel payload accessors.
+(2) The operators: the wide operators and their value forms, `applyStrictOp`, the resolution half
+of `enterFrame`, the map-iteration and unsequenced helpers, the channel, sync and atomic
+operators. (3) One `stepFn` step. (4) `Prefix`. (5) The pool step, with the race detector's state.
+The customer needs (1) and (2): its layers are their own monads and call these functions
+directly, so a statement about `stepFn` cannot be applied to them. (3) and (4) are the headline
+for GoLean and follow from (2).
+
+## 3. Where an address number is used today
+
+Read from the code on `main` (d103936c). "Equality only" means the renaming commutes with it
+because `π` is injective.
+
+**A. Real dependences. Each needs a decision in §4.**
+
+1. **Globals are absolute addresses in the program text.** `Expr.global gid` evaluates to
+   `.addr (.base ⟨gid⟩)` (`StepFn.lean`, the `.global` arm), after a check `gid < heap.size`. The
+   rest of the program text holds no address (`Expr.locSup_eq_zero_all`). So the renaming cannot
+   move a global unless it also acts on the program.
+2. **The race detector keeps its shadow sorted by address.** `shadowSet` (`Race.lean`) inserts by
+   `compare` on `ShadowKey`, through `Ord` instances derived for `Addr` and `Loc` (`Ops.lean`).
+   The order is there so that the dedup engine's structural equality merges states that differ
+   only in the order keys were first touched. The verdict itself uses equality and path overlap
+   only, and the refusal text is fixed. Under a renaming that does not preserve order, the two
+   shadows are permutations of each other, not images.
+3. **The observation prints address numbers.** `locJson` (`CLI.lean`) writes the address `id` of
+   every pointer, slice, map and channel base into the observation JSON that `observation-eq`
+   and the enumerators compare. The seeded readout (`seedRelative?`, `Seed.lean`) uses order and
+   subtraction on addresses.
+
+**B. Setup only.** `seedGlobals` requires an empty heap and checks that the i-th global lands at
+address i. The seed loader computes addresses as base plus offset. A theorem about steps starts
+after setup and does not meet these.
+
+**C. Bounds, which a closed renaming never trips.** `Store.updateCell` and `Heap.lookup` test an
+address against the heap's size; a dead cell is `stuck`. Under closure every address used is
+live on both sides, so both sides pass.
+
+**D. Equality only.** Pointer `==` compares canonical locations. Channel `==` compares bases.
+Map keys are found by a linear scan with `valueEq`, entries are kept in insertion order, and the
+candidates of a map iteration are the cell's order filtered by entry stamps, which are insertion
+counters and not addresses. The consult widths that compare values (`repanicCollapseWidth`,
+`preprintCollide`) use structural equality. Waiters are matched by location equality and ordered
+by goroutine index. The race state's channel, sync and atomic tables are association lists in
+insertion order.
+
+**E. Refusal text.** About 130 `stuck` / `unsupported` / `internal` messages render a location or
+a value with `repr`. A pointer as an uncaught panic payload has no rendering and ends in such a
+refusal, with the address in its text. None of this is Go-observable.
+
+**F. No dependence found.** A location is an address plus a path; there is no address
+arithmetic, and a slice's backing is one cell with an index offset. The `print` builtins refuse
+pointer, interface, slice, map, channel and function operands by name. There is no
+pointer-to-integer conversion (`uintptr` is an integer kind only), no `unsafe`, no `%p`. No panic
+text interpolates an address. No address is hashed in the semantics (the dedup engine hashes
+`nextAddr` for speed; its equality is structural).
+
+The customer listed five places it expected a leak. Printing a pointer: refused by name (F).
+Pointer to integer: does not exist (F). Pointers as map keys: equality only, insertion order (D).
+Blocks addressed by arithmetic: none, a location is an address plus a path (F). `nextAddr` in a
+value or a bound: it is the fresh address at allocation, the bounds of C, and the `StateWf`
+bound that closure replaces.
+
+## 4. Decisions for the owner
+
+1. **The form.** A partial injection between live cells with closure as the premise, as in §2.
+   Recommended, on the customer's input. A total bijection or a shift would be easier to prove
+   and would not serve the customer.
+2. **Globals (A1).** Either the theorem requires `π` to be the identity on the globals' addresses,
+   or the renaming also acts on the program. Recommended: the identity premise. The customer's
+   hole removal does not move globals, and the other option makes the program part of the
+   relation everywhere.
+3. **The race shadow's order (A2).** Three options. (a) Stop below the pool: levels 1 to 4 do not
+   touch the detector, and the customer asked for 1 and 2. (b) Relate the two detectors' shadows
+   as images up to permutation, which is true today and keeps the code as it is. (c) Change the
+   shadow to a representation with no order on addresses, which edits the trusted detector and
+   the dedup engine's merging. Recommended: (a) now, (b) when level 5 is taken; (c) is a
+   trust-surface change and is not proposed.
+4. **Refusals.** Same constructor, free text, as in §2. The weaker "refuses if and only if
+   refuses" is what the customer says it needs; the stronger form costs little once the proofs
+   exist.
+5. **The readout (A3).** State it as an exclusion: the final observation is equal up to `π`, and
+   the JSON, which prints numbers, is not claimed equal. No change to the observation format is
+   proposed.
+6. **What is frozen in the contract.** Proposed: nothing until levels 1 and 2 have been used by
+   the customer once, then those statements.
+
+## 5. Cost and order of work
+
+The definitions come first: the renaming's action on values, cells, environments and
+continuations (large mutual inductives), the relation, closure, and the extension order on
+renamings. Then the levels of §2 in order. Levels 1 and 2 for the seven wide operators' value
+forms are the smallest piece that unblocks the customer, and they are a good test of the
+definitions: allocation, a multi-cell write, a stream consult and a normalizing store all occur
+there. `applyStrictOp` is the largest single piece. All of it is proof beside the machine; none
+of it edits the trusted interpreter under the recommendations above.
+
+If a proof at any level needs the renaming to preserve order, or needs a number, that is a
+dependence this inventory missed. It gets named here as a finding rather than assumed away.
