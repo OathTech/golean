@@ -1,7 +1,10 @@
 # "Memory is symbolic": design note
 
-2026-11-28, [AGENT] lane `design/symbolic-memory-1128`. A proposal for the owner. Nothing here
-is decided, and nothing here is built.
+2026-11-28, [AGENT] lane `design/symbolic-memory-1128`. Written as a proposal for the owner.
+**Decided 2026-11-28 ([USER]): the six recommendations of §4 are agreed as written** — the
+partial injection with closure as the premise; the identity on globals; stop below the pool for
+now; refusals by constructor with free text; the readout as an exclusion; nothing frozen in the
+contract until the customer has used the first statements once. Nothing here is built yet.
 
 The direction is the [USER]'s (2026-11-27, restated 2026-11-28): the semantics should not let a
 program's behaviour depend on WHICH address a cell happened to get, and that should be a theorem.
@@ -112,7 +115,7 @@ Blocks addressed by arithmetic: none, a location is an address plus a path (F). 
 value or a bound: it is the fresh address at allocation, the bounds of C, and the `StateWf`
 bound that closure replaces.
 
-## 4. Decisions for the owner
+## 4. Decisions for the owner (all six agreed as recommended, [USER] 2026-11-28)
 
 1. **The form.** A partial injection between live cells with closure as the premise, as in §2.
    Recommended, on the customer's input. A total bijection or a shift would be easier to prove
