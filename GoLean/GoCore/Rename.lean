@@ -404,4 +404,240 @@ theorem Store.Rel.allocCell {π : Renaming} {s s' : Store} (h : Store.Rel π s s
       · rw [Array.getElem?_push_lt hb.1]; exact hd ▸ (Array.getElem?_eq_getElem hb.1).symm
       · rw [Array.getElem?_push_lt hb.2]; exact hd' ▸ (Array.getElem?_eq_getElem hb.2).symm
 
+/-! ## Inversion
+
+A statement proved from the store with holes to the compact one is used by the customer in the
+other direction. So the converse is ONE application: an injective renaming has an inverse, and
+everything above is carried across it. The inverse is stated as a relation between two
+renamings (`Renaming.IsInv`), with a computable witness for a renaming whose domain lies below
+a bound (`Renaming.invBelow`; under `Store.Rel` the bound is the left heap's size). -/
+
+/-- `ρ` is the inverse of `π`: it maps exactly the images of `π` back. -/
+def Renaming.IsInv (π ρ : Renaming) : Prop := ∀ a a', π a = some a' ↔ ρ a' = some a
+
+theorem Renaming.IsInv.symm {π ρ : Renaming} (h : π.IsInv ρ) : ρ.IsInv π :=
+  fun a' a => (h a a').symm
+
+/-- A renaming with an inverse is injective, and so is the inverse. -/
+theorem Renaming.IsInv.injective {π ρ : Renaming} (h : π.IsInv ρ) : π.Injective := by
+  intro a b c ha hb
+  have h1 := (h a c).mp ha
+  have h2 := (h b c).mp hb
+  exact Option.some.inj (h1.symm.trans h2)
+
+/-- Extending both sides by the swapped pair keeps the inverse, when the pair is new on both
+sides. -/
+theorem Renaming.IsInv.extend {π ρ : Renaming} (h : π.IsInv ρ) {a a' : Addr}
+    (hdom : π a = none) (himg : ρ a' = none) : (π.extend a a').IsInv (ρ.extend a' a) := by
+  intro x x'
+  unfold Renaming.extend
+  by_cases hx : x = a <;> by_cases hx' : x' = a'
+  · subst hx; subst hx'; simp
+  · subst hx
+    simp only [ite_true, ite_eq_right hx', Option.some.injEq]
+    constructor
+    · intro e; exact absurd e.symm hx'
+    · intro e; rw [(h x x').mpr e] at hdom; cases hdom
+  · subst hx'
+    simp only [ite_eq_right hx, ite_true, Option.some.injEq]
+    constructor
+    · intro e; rw [(h x x').mp e] at himg; cases himg
+    · intro e; exact absurd e.symm hx
+  · simp only [ite_eq_right hx, ite_eq_right hx']
+    exact h x x'
+
+/-- The inverse of a renaming whose domain lies below `n`, by search: computable. -/
+def Renaming.invBelow (π : Renaming) (n : Nat) : Renaming := fun a' =>
+  ((List.range n).find? fun i => π ⟨i⟩ == some a').map Addr.mk
+
+theorem Renaming.invBelow_isInv {π : Renaming} (hπ : π.Injective) {n : Nat}
+    (hb : ∀ a a', π a = some a' → a.id < n) : π.IsInv (π.invBelow n) := by
+  intro a a'
+  unfold Renaming.invBelow
+  constructor
+  · intro ha
+    cases hf : (List.range n).find? fun i => π ⟨i⟩ == some a' with
+    | none =>
+      have := List.find?_eq_none.mp hf a.id (List.mem_range.mpr (hb a a' ha))
+      simp [ha] at this
+    | some i =>
+      have hi := List.find?_some hf
+      simp only [beq_iff_eq] at hi
+      have := hπ ⟨i⟩ a a' hi ha
+      simp [this]
+  · intro h
+    simp only [Option.map_eq_some_iff] at h
+    obtain ⟨i, hf, rfl⟩ := h
+    have hi := List.find?_some hf
+    simpa only [beq_iff_eq] using hi
+
+theorem Loc.rename_inv {π ρ : Renaming} (h : π.IsInv ρ) :
+    ∀ {l l' : Loc}, Loc.rename π l = some l' → Loc.rename ρ l' = some l
+  | .base a, l', hl => by
+    simp only [Loc.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨a', ha, rfl⟩ := hl
+    simp only [Loc.rename, (h a a').mp ha, Option.map_some]
+  | .field b t f, l', hl => by
+    simp only [Loc.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨b', hb, rfl⟩ := hl
+    simp only [Loc.rename, Loc.rename_inv h hb, Option.map_some]
+  | .index b i, l', hl => by
+    simp only [Loc.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨b', hb, rfl⟩ := hl
+    simp only [Loc.rename, Loc.rename_inv h hb, Option.map_some]
+
+theorem renameOptLoc_inv {π ρ : Renaming} (h : π.IsInv ρ) {o o' : Option Loc}
+    (ho : renameOptLoc π o = some o') : renameOptLoc ρ o' = some o := by
+  cases o with
+  | none => cases ho; rfl
+  | some l =>
+    simp only [renameOptLoc, Option.map_eq_some_iff] at ho
+    obtain ⟨l', hl, rfl⟩ := ho
+    simp only [renameOptLoc, Loc.rename_inv h hl, Option.map_some]
+
+mutual
+
+theorem GoValue.rename_inv {π ρ : Renaming} (h : π.IsInv ρ) :
+    ∀ {v v' : GoValue}, GoValue.rename π v = some v' → GoValue.rename ρ v' = some v
+  | .unit, _, hv | .bool _, _, hv | .int _ _, _, hv | .float _ _, _, hv | .string _, _, hv
+  | .nil, _, hv | .syncData _, _, hv => by
+    simp only [GoValue.rename, Option.some.injEq] at hv
+    subst hv
+    simp only [GoValue.rename]
+  | .addr l, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨l', hl, rfl⟩ := hv
+    simp only [GoValue.rename, Loc.rename_inv h hl, Option.map_some]
+  | .interface d v, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨w, hw, rfl⟩ := hv
+    simp only [GoValue.rename, GoValue.rename_inv h hw, Option.map_some]
+  | .struct t fields, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨fs, hfs, rfl⟩ := hv
+    simp only [GoValue.rename, renameFields_inv h hfs, Option.map_some,
+      Array.toArray_toList]
+  | .array values, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨vs, hvs, rfl⟩ := hv
+    simp only [GoValue.rename, renameList_inv h hvs, Option.map_some,
+      Array.toArray_toList]
+  | .slice s, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨b, hb, rfl⟩ := hv
+    simp only [GoValue.rename, renameOptLoc_inv h hb, Option.map_some]
+  | .map m, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨b, hb, rfl⟩ := hv
+    simp only [GoValue.rename, renameOptLoc_inv h hb, Option.map_some]
+  | .chan c, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨b, hb, rfl⟩ := hv
+    simp only [GoValue.rename, renameOptLoc_inv h hb, Option.map_some]
+  | .funcVal fid captured, v', hv => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨vs, hvs, rfl⟩ := hv
+    simp only [GoValue.rename, renameList_inv h hvs, Option.map_some]
+
+theorem renameList_inv {π ρ : Renaming} (h : π.IsInv ρ) :
+    ∀ {vs vs' : List GoValue}, renameList π vs = some vs' → renameList ρ vs' = some vs
+  | [], _, hv => by
+    simp only [renameList, Option.some.injEq] at hv
+    subst hv; rfl
+  | v :: vs, vs', hv => by
+    simp only [renameList] at hv
+    cases hv1 : GoValue.rename π v with
+    | none => rw [hv1] at hv; cases hv
+    | some w =>
+      cases hv2 : renameList π vs with
+      | none => rw [hv1, hv2] at hv; cases hv
+      | some ws =>
+        rw [hv1, hv2] at hv
+        cases hv
+        simp only [renameList, GoValue.rename_inv h hv1, renameList_inv h hv2]
+
+theorem renameFields_inv {π ρ : Renaming} (h : π.IsInv ρ) :
+    ∀ {fs fs' : List (String × GoValue)},
+      renameFields π fs = some fs' → renameFields ρ fs' = some fs
+  | [], _, hv => by
+    simp only [renameFields, Option.some.injEq] at hv
+    subst hv; rfl
+  | (n, v) :: fs, fs', hv => by
+    simp only [renameFields] at hv
+    cases hv1 : GoValue.rename π v with
+    | none => rw [hv1] at hv; cases hv
+    | some w =>
+      cases hv2 : renameFields π fs with
+      | none => rw [hv1, hv2] at hv; cases hv
+      | some ws =>
+        rw [hv1, hv2] at hv
+        cases hv
+        simp only [renameFields, GoValue.rename_inv h hv1, renameFields_inv h hv2]
+
+end
+
+theorem renameEntries_inv {π ρ : Renaming} (h : π.IsInv ρ) :
+    ∀ {es es' : List (Nat × GoValue × GoValue)},
+      renameEntries π es = some es' → renameEntries ρ es' = some es
+  | [], _, hv => by
+    simp only [renameEntries, Option.some.injEq] at hv
+    subst hv; rfl
+  | (i, k, v) :: es, es', hv => by
+    simp only [renameEntries] at hv
+    cases hk : GoValue.rename π k with
+    | none => rw [hk] at hv; cases hv
+    | some k' =>
+      cases hv1 : GoValue.rename π v with
+      | none => rw [hk, hv1] at hv; cases hv
+      | some w =>
+        cases hv2 : renameEntries π es with
+        | none => rw [hk, hv1, hv2] at hv; cases hv
+        | some ws =>
+          rw [hk, hv1, hv2] at hv
+          cases hv
+          simp only [renameEntries, GoValue.rename_inv h hk, GoValue.rename_inv h hv1,
+            renameEntries_inv h hv2]
+
+/-- A live cell's image renames back to it under the inverse (a dead cell has no image, so
+none is produced on either side). -/
+theorem HeapCell.rename_inv {π ρ : Renaming} (h : π.IsInv ρ) {c c' : HeapCell}
+    (hc : HeapCell.rename π c = some c') : HeapCell.rename ρ c' = some c := by
+  cases c with
+  | value ty v =>
+    simp only [HeapCell.rename, Option.map_eq_some_iff] at hc
+    obtain ⟨w, hw, rfl⟩ := hc
+    simp only [HeapCell.rename, GoValue.rename_inv h hw, Option.map_some]
+  | mapPayload entries nextId =>
+    simp only [HeapCell.rename, Option.map_eq_some_iff] at hc
+    obtain ⟨es, hes, rfl⟩ := hc
+    simp only [HeapCell.rename, renameEntries_inv h hes, Option.map_some,
+      Array.toArray_toList]
+  | chanPayload buf capacity closed =>
+    simp only [HeapCell.rename, Option.map_eq_some_iff] at hc
+    obtain ⟨vs, hvs, rfl⟩ := hc
+    simp only [HeapCell.rename, renameList_inv h hvs, Option.map_some,
+      Array.toArray_toList]
+  | dead => simp [HeapCell.rename] at hc
+
+/-- **The store relation, inverted**: related stores are related the other way round under the
+inverse renaming. -/
+theorem Store.Rel.inv {π ρ : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    (hinv : π.IsInv ρ) : Store.Rel ρ s' s := by
+  intro a' a ha
+  obtain ⟨c, c', hc, hc', hcc⟩ := h a a' ((hinv a a').mpr ha)
+  exact ⟨c', c, hc', hc, HeapCell.rename_inv hinv hcc⟩
+
+/-- Under `Store.Rel` the computable inverse over the left heap's size is the inverse. -/
+theorem Store.Rel.invBelow_isInv {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    (hπ : π.Injective) : π.IsInv (π.invBelow s.heap.size) :=
+  Renaming.invBelow_isInv hπ fun _ _ ha => (h.bounds ha).1
+
+/-- A value cell's declared type is kept by the renaming. -/
+theorem HeapCell.rename_value {π : Renaming} {ty : Ty} {v : GoValue} {c' : HeapCell}
+    (hc : HeapCell.rename π (.value ty v) = some c') :
+    ∃ v', GoValue.rename π v = some v' ∧ c' = .value ty v' := by
+  simp only [HeapCell.rename, Option.map_eq_some_iff] at hc
+  obtain ⟨w, hw, rfl⟩ := hc
+  exact ⟨w, hw, rfl⟩
+
 end GoLean.GoCore.Machine
