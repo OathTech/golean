@@ -244,12 +244,37 @@ theorem PanicSim.bindSame {α β β' : Type} {x : Except Stop α} {f : α → Ex
     PanicSim (x >>= f) (x >>= f') :=
   PanicSim.bind (R := Eq) (fun a ha => ⟨a, ha, Eq.refl a⟩) PanicSim.rfl (fun a _ h => h ▸ hf a)
 
-/-- **The five stream-free targeted operators: the left plan's panic is the right plan's.** -/
+/-- Two target checks that agree: a pass on the left is a pass on the right, a panic on the left
+is the same panic on the right. The machine's check of a target and of its image are such a pair
+(`targetCheck_pair`, `RenameStmt.lean`); so is any check with itself. -/
+def CheckPair (check check' : Except Stop Unit) : Prop :=
+  (∀ u, check = .ok u → check' = .ok ()) ∧ PanicSim check check'
+
+theorem CheckPair.refl (check : Except Stop Unit) : CheckPair check check :=
+  ⟨fun _ h => h, PanicSim.rfl⟩
+
+theorem PanicSim.bindCheck {check check' : Except Stop Unit} (hck : CheckPair check check')
+    {β β' : Type} {f : Unit → Except Stop β} {f' : Unit → Except Stop β'}
+    (hf : ∀ u u', PanicSim (f u) (f' u')) : PanicSim (check >>= f) (check' >>= f') :=
+  PanicSim.bind (R := fun _ _ => True) (fun u hu => ⟨(), hck.1 u hu, trivial⟩) hck.2
+    (fun u u' _ => hf u u')
+
+/-- Walk two plans that are the same computation except for their target check. -/
+local macro "psim_walk" : tactic => `(tactic|
+  repeat' first
+    | (refine PanicSim.bindSame fun _ => ?_)
+    | (refine PanicSim.bindCheck (by assumption) fun _ _ => ?_)
+    | exact PanicSim.of_noPanic (NoPanic.pure _)
+    | (split <;> rename_i hc <;> (try simp only [hc, ↓reduceIte]))
+    | exact PanicSim.rfl)
+
+/-- **The five stream-free targeted operators: the left plan's panic is the right plan's**, at
+two target checks that agree. -/
 theorem applyStmtOpValueCore_planWith_panicSim {π : Renaming} {s s' : Store}
-    (hrel : Store.Rel π s s') {check : Except Stop Unit} {op : StmtOp}
-    {vs vs' : List GoValue} (hvs : renameList π vs = some vs') :
+    (hrel : Store.Rel π s s') {check check' : Except Stop Unit} (hck : CheckPair check check')
+    {op : StmtOp} {vs vs' : List GoValue} (hvs : renameList π vs = some vs') :
     PanicSim (applyStmtOpValueCore.planWith ctx check s op vs)
-      (applyStmtOpValueCore.planWith ctx check s' op vs') := by
+      (applyStmtOpValueCore.planWith ctx check' s' op vs') := by
   cases op with
   | allocNew typ =>
     rcases vs with _ | ⟨value, _ | ⟨x, r⟩⟩
@@ -257,7 +282,7 @@ theorem applyStmtOpValueCore_planWith_panicSim {π : Renaming} {s s' : Store}
     · obtain ⟨value', r1, rfl, -, hr1⟩ := renameList_cons_inv hvs
       cases renameList_nil_inv hr1
       simp only [applyStmtOpValueCore.planWith]
-      exact PanicSim.bindSame fun _ => PanicSim.of_noPanic (NoPanic.pure _)
+      psim_walk
     · exact PanicSim.of_noPanic (NoPanic.stuck _)
   | makeSlice elem hasCap =>
     rcases vs with _ | ⟨lenV, _ | ⟨capV, _ | ⟨x, r⟩⟩⟩
@@ -266,7 +291,7 @@ theorem applyStmtOpValueCore_planWith_panicSim {π : Renaming} {s s' : Store}
       cases renameList_nil_inv hr1
       cases hasCap
       · simp only [applyStmtOpValueCore.planWith, pure_bind]
-        exact PanicSim.bindInt hlv fun _ => PanicSim.rfl
+        exact PanicSim.bindInt hlv fun _ => by psim_walk
       · exact PanicSim.of_noPanic (NoPanic.stuck _)
     · obtain ⟨lenV', r1, rfl, hlv, hr1⟩ := renameList_cons_inv hvs
       obtain ⟨capV', r2, rfl, hcv, hr2⟩ := renameList_cons_inv hr1
@@ -274,29 +299,29 @@ theorem applyStmtOpValueCore_planWith_panicSim {π : Renaming} {s s' : Store}
       cases hasCap
       · exact PanicSim.of_noPanic (NoPanic.stuck _)
       · simp only [applyStmtOpValueCore.planWith, pure_bind]
-        exact PanicSim.bindInt hlv fun _ => PanicSim.bindInt hcv fun _ => PanicSim.rfl
+        exact PanicSim.bindInt hlv fun _ => PanicSim.bindInt hcv fun _ => by psim_walk
     · cases hasCap <;> exact PanicSim.of_noPanic (NoPanic.stuck _)
   | makeMap hasSpace =>
     rcases vs with _ | ⟨spaceV, _ | ⟨x, r⟩⟩
     · cases renameList_nil_inv hvs
-      exact PanicSim.rfl
+      cases hasSpace <;> simp only [applyStmtOpValueCore.planWith, pure_bind] <;> psim_walk
     · obtain ⟨spaceV', r1, rfl, hsv, hr1⟩ := renameList_cons_inv hvs
       cases renameList_nil_inv hr1
       cases hasSpace
       · exact PanicSim.of_noPanic (NoPanic.stuck _)
       · simp only [applyStmtOpValueCore.planWith, pure_bind]
-        exact PanicSim.bindInt hsv fun _ => PanicSim.rfl
+        exact PanicSim.bindInt hsv fun _ => by psim_walk
     · cases hasSpace <;> exact PanicSim.of_noPanic (NoPanic.stuck _)
   | makeChan elem hasCap =>
     rcases vs with _ | ⟨capV, _ | ⟨x, r⟩⟩
     · cases renameList_nil_inv hvs
-      exact PanicSim.rfl
+      cases hasCap <;> simp only [applyStmtOpValueCore.planWith, pure_bind] <;> psim_walk
     · obtain ⟨capV', r1, rfl, hcv, hr1⟩ := renameList_cons_inv hvs
       cases renameList_nil_inv hr1
       cases hasCap
       · exact PanicSim.of_noPanic (NoPanic.stuck _)
       · simp only [applyStmtOpValueCore.planWith, pure_bind]
-        exact PanicSim.bindInt hcv fun _ => PanicSim.rfl
+        exact PanicSim.bindInt hcv fun _ => by psim_walk
     · cases hasCap <;> exact PanicSim.of_noPanic (NoPanic.stuck _)
   | copySlice =>
     rcases vs with _ | ⟨dstV, _ | ⟨srcV, _ | ⟨x, r⟩⟩⟩
@@ -317,19 +342,20 @@ theorem applyStmtOpValueCore_planWith_panicSim {π : Renaming} {s s' : Store}
           obtain ⟨vals', tr', -, hl'⟩ := Mem.loadRun_rename hrel hsr hr
           exact ⟨(vals', tr'), hl', trivial⟩)
         (Mem.loadRun_panicSim hrel hsr _) (fun _ _ _ => ?_)
-      exact PanicSim.bindSame fun _ => PanicSim.of_noPanic (NoPanic.pure _)
+      psim_walk
     · exact PanicSim.of_noPanic (NoPanic.stuck _)
   | appendSlice e => exact PanicSim.rfl
   | randIntn => exact PanicSim.rfl
   | _ => exact PanicSim.of_noPanic (NoPanic.stuck _)
 
 /-- **The seven targeted operators: the left plan's panic is the right plan's** (at any target
-check; the two stream-consulting heads consult the same stream on both sides). -/
+two checks that agree; the two stream-consulting heads consult the same stream on both sides). -/
 theorem applyStmtOpValue_planWith_panicSim {π : Renaming} {s s' : Store}
-    (hrel : Store.Rel π s s') {check : Except Stop Unit} {ch : Choices} {op : StmtOp} {nt : Nat}
+    (hrel : Store.Rel π s s') {check check' : Except Stop Unit} (hck : CheckPair check check')
+    {ch : Choices} {op : StmtOp} {nt : Nat}
     {vs vs' : List GoValue} (hvs : renameList π vs = some vs') :
     PanicSim (applyStmtOpValue.planWith ctx check s ch op nt vs)
-      (applyStmtOpValue.planWith ctx check s' ch op nt vs') := by
+      (applyStmtOpValue.planWith ctx check' s' ch op nt vs') := by
   cases op with
   | appendSlice elem =>
     rcases vs with _ | ⟨sliceV, _ | ⟨elemsV, _ | ⟨x, r⟩⟩⟩
@@ -351,7 +377,7 @@ theorem applyStmtOpValue_planWith_panicSim {π : Renaming} {s s' : Store}
           exact ⟨(vals'.toArray, tr'), hl', by simpa using renameList_length hren⟩)
         (Mem.loadSlice_panicSim hrel her) (fun r r' hsize => ?_)
       simp only [hsize]
-      refine PanicSim.bindSame fun _ => ?_
+      refine PanicSim.bindCheck hck fun _ _ => ?_
       split
       · exact PanicSim.of_noPanic (NoPanic.pure _)
       · refine PanicSim.bindSame fun elemSize => ?_
@@ -370,14 +396,14 @@ theorem applyStmtOpValue_planWith_panicSim {π : Renaming} {s s' : Store}
     · exact PanicSim.of_noPanic (NoPanic.stuck _)
   | randIntn =>
     rcases vs with _ | ⟨bv, _ | ⟨x, r⟩⟩
-    · cases renameList_nil_inv hvs; exact PanicSim.rfl
+    · cases renameList_nil_inv hvs; exact PanicSim.of_noPanic (NoPanic.stuck _)
     · obtain ⟨bv', r1, rfl, hbv, hr1⟩ := renameList_cons_inv hvs
       cases renameList_nil_inv hr1
       cases bv with
       | int n k =>
         simp only [GoValue.rename, Option.some.injEq] at hbv
         subst hbv
-        exact PanicSim.rfl
+        cases k <;> simp only [applyStmtOpValue.planWith] <;> psim_walk
       | _ => exact PanicSim.of_noPanic (NoPanic.stuck _)
     · exact PanicSim.of_noPanic (by
         cases bv with
@@ -391,7 +417,7 @@ theorem applyStmtOpValue_planWith_panicSim {π : Renaming} {s s' : Store}
       rw [hcore] at hm
       have he : e = Stop.panic m := Except.error.inj hm
       subst he
-      rw [applyStmtOpValueCore_planWith_panicSim hrel hvs m hcore]
+      rw [applyStmtOpValueCore_planWith_panicSim hrel hck hvs m hcore]
       rfl
     | ok c => rw [hcore] at hm; cases hm
 
@@ -409,7 +435,7 @@ theorem applyStmtOpValue_rename_panic {π : Renaming} {s s' : Store} (hrel : Sto
     rw [hplan] at h
     have he : e = Stop.panic m := Except.error.inj h
     subst he
-    rw [applyStmtOpValue_planWith_panicSim hrel hvs m hplan]
+    rw [applyStmtOpValue_planWith_panicSim hrel (CheckPair.refl _) hvs m hplan]
     rfl
   | ok c =>
     rw [hplan] at h
