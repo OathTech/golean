@@ -477,4 +477,219 @@ theorem applyStrictOp_sim_toInterface {π : Renaming} {s s' : Store}
   · exact Sim.pure ⟨hv, rfl, rfl⟩
   · exact Sim.pure ⟨by simp only [GoValue.rename, hv, Option.map_some], rfl, rfl⟩
 
+/-! ## Payload cells, and `len` / `cap` -/
+
+theorem renameEntries_length {π : Renaming} :
+    ∀ {es es' : List (Nat × GoValue × GoValue)}, renameEntries π es = some es' →
+      es'.length = es.length
+  | [], _, h => by
+    simp only [renameEntries, Option.some.injEq] at h
+    subst h; rfl
+  | (i, k, v) :: es, es', h => by
+    simp only [renameEntries] at h
+    cases hk : GoValue.rename π k with
+    | none => rw [hk] at h; cases h
+    | some k' =>
+      cases hv : GoValue.rename π v with
+      | none => rw [hk, hv] at h; cases h
+      | some v' =>
+        cases hes : renameEntries π es with
+        | none => rw [hk, hv, hes] at h; cases h
+        | some ws =>
+          rw [hk, hv, hes] at h
+          cases h
+          simp only [List.length_cons, renameEntries_length hes]
+
+/-- A map's payload cell, read on both sides: the entries renamed, the counter equal. -/
+theorem mapPayload?_sim {π : Renaming} {s s' : Store} (h : Store.Rel π s s') {loc loc' : Loc}
+    (hl : Loc.rename π loc = some loc') :
+    Sim (fun p p' => renameEntries π p.1.toList = some p'.1.toList ∧ p'.2 = p.2)
+      (mapPayload? s loc) (mapPayload? s' loc') := by
+  cases loc with
+  | base a =>
+    simp only [Loc.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨a', ha, rfl⟩ := hl
+    obtain ⟨c, c', hc, hc', hcc⟩ := h a a' ha
+    obtain ⟨i⟩ := a
+    obtain ⟨i'⟩ := a'
+    simp only [mapPayload?, Heap.lookup, hc, hc']
+    cases c with
+    | mapPayload es n =>
+      simp only [HeapCell.rename, Option.map_eq_some_iff] at hcc
+      obtain ⟨es', hes, rfl⟩ := hcc
+      exact Sim.pure ⟨by simpa using hes, rfl⟩
+    | value ty v => exact Sim.of_stuck
+    | chanPayload b cap cl => exact Sim.of_stuck
+    | dead => exact Sim.of_stuck
+  | field b t f => exact Sim.of_stuck
+  | index b i => exact Sim.of_stuck
+
+/-- A channel's payload cell, read on both sides: the buffer renamed, capacity and closed flag
+equal. -/
+theorem chanPayload?_sim {π : Renaming} {s s' : Store} (h : Store.Rel π s s') {loc loc' : Loc}
+    (hl : Loc.rename π loc = some loc') :
+    Sim (fun p p' => renameList π p.1.toList = some p'.1.toList ∧ p'.1.size = p.1.size
+        ∧ p'.2 = p.2)
+      (chanPayload? s loc) (chanPayload? s' loc') := by
+  cases loc with
+  | base a =>
+    simp only [Loc.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨a', ha, rfl⟩ := hl
+    obtain ⟨c, c', hc, hc', hcc⟩ := h a a' ha
+    obtain ⟨i⟩ := a
+    obtain ⟨i'⟩ := a'
+    simp only [chanPayload?, Heap.lookup, hc, hc']
+    cases c with
+    | chanPayload b cap cl =>
+      simp only [HeapCell.rename, Option.map_eq_some_iff] at hcc
+      obtain ⟨vs', hvs, rfl⟩ := hcc
+      exact Sim.pure ⟨by simpa using hvs, by simpa using renameList_length hvs, rfl⟩
+    | value ty v => exact Sim.of_stuck
+    | mapPayload es n => exact Sim.of_stuck
+    | dead => exact Sim.of_stuck
+  | field b t f => exact Sim.of_stuck
+  | index b i => exact Sim.of_stuck
+
+theorem applyStrictOp_sim_lengthOf {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {leafOf leafOf' : Loc → Loc} {typ : Option Ty} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.lengthOf typ) [v])
+      (applyStrictOp ctx s' leafOf' (.lengthOf typ) [v']) := by
+  simp only [applyStrictOp]
+  split
+  · -- a pointer to an array: the length is the type's
+    cases v with
+    | addr l =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨l', -, rfl⟩ := hv
+      exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | nil =>
+      simp only [GoValue.rename, Option.some.injEq] at hv
+      subst hv
+      exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | _ => exact Sim.of_stuck
+  · cases v with
+    | array values =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨vs', hvs, rfl⟩ := hv
+      have hlen : vs'.toArray.size = values.size := by simpa using renameList_length hvs
+      simp only [hlen]
+      exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | addr l =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨l', hl, rfl⟩ := hv
+      refine Sim.bind (loadLoc_sim h hl) fun x x' hx _ => ?_
+      cases x with
+      | array values =>
+        simp only [GoValue.rename, Option.map_eq_some_iff] at hx
+        obtain ⟨vs', hvs, rfl⟩ := hx
+        have hlen : vs'.toArray.size = values.size := by simpa using renameList_length hvs
+        simp only [hlen]
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+      | _ => exact Sim.of_unsupported
+    | string value =>
+      simp only [GoValue.rename, Option.some.injEq] at hv
+      subst hv
+      exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | slice sl =>
+      obtain ⟨sl', hsl', hsr⟩ := SliceValue.renamed_of_rename hv
+      cases hsl'
+      simp only [validateSlice_renamed hsr, hsr.2.2.1]
+      exact Sim.bindSame fun _ _ => Sim.pure ⟨rfl, rfl, rfl⟩
+    | map m =>
+      obtain ⟨mb⟩ := m
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨b, hb, rfl⟩ := hv
+      cases mb with
+      | none =>
+        simp only [renameOptLoc, Option.some.injEq] at hb
+        subst hb
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+      | some loc =>
+        simp only [renameOptLoc, Option.map_eq_some_iff] at hb
+        obtain ⟨loc', hloc, rfl⟩ := hb
+        simp only [Mem.mapRead]
+        refine Sim.bind (R := fun r r' => r'.1.1.size = r.1.1.size)
+          (Sim.bind (mapPayload?_sim h hloc) fun p p' hp _ =>
+            Sim.pure (by simpa using renameEntries_length hp.1)) fun r r' hr _ => ?_
+        simp only [hr]
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | chan c =>
+      obtain ⟨cb⟩ := c
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨b, hb, rfl⟩ := hv
+      cases cb with
+      | none =>
+        simp only [renameOptLoc, Option.some.injEq] at hb
+        subst hb
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+      | some loc =>
+        simp only [renameOptLoc, Option.map_eq_some_iff] at hb
+        obtain ⟨loc', hloc, rfl⟩ := hb
+        dsimp only
+        refine Sim.bind (chanPayload?_sim h hloc) fun p p' hp _ => ?_
+        simp only [hp.2.1]
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | _ => exact Sim.of_unsupported
+
+theorem applyStrictOp_sim_capacityOf {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {leafOf leafOf' : Loc → Loc} {typ : Option Ty} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.capacityOf typ) [v])
+      (applyStrictOp ctx s' leafOf' (.capacityOf typ) [v']) := by
+  simp only [applyStrictOp]
+  split
+  · -- a pointer to an array: the length is the type's
+    cases v with
+    | addr l =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨l', -, rfl⟩ := hv
+      exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | nil =>
+      simp only [GoValue.rename, Option.some.injEq] at hv
+      subst hv
+      exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | _ => exact Sim.of_stuck
+  · cases v with
+    | array values =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨vs', hvs, rfl⟩ := hv
+      have hlen : vs'.toArray.size = values.size := by simpa using renameList_length hvs
+      simp only [hlen]
+      exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | addr l =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨l', hl, rfl⟩ := hv
+      refine Sim.bind (loadLoc_sim h hl) fun x x' hx _ => ?_
+      cases x with
+      | array values =>
+        simp only [GoValue.rename, Option.map_eq_some_iff] at hx
+        obtain ⟨vs', hvs, rfl⟩ := hx
+        have hlen : vs'.toArray.size = values.size := by simpa using renameList_length hvs
+        simp only [hlen]
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+      | _ => exact Sim.of_unsupported
+    | slice sl =>
+      obtain ⟨sl', hsl', hsr⟩ := SliceValue.renamed_of_rename hv
+      cases hsl'
+      simp only [validateSlice_renamed hsr, hsr.2.2.2]
+      exact Sim.bindSame fun _ _ => Sim.pure ⟨rfl, rfl, rfl⟩
+    | chan c =>
+      obtain ⟨cb⟩ := c
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+      obtain ⟨b, hb, rfl⟩ := hv
+      cases cb with
+      | none =>
+        simp only [renameOptLoc, Option.some.injEq] at hb
+        subst hb
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+      | some loc =>
+        simp only [renameOptLoc, Option.map_eq_some_iff] at hb
+        obtain ⟨loc', hloc, rfl⟩ := hb
+        dsimp only
+        refine Sim.bind (chanPayload?_sim h hloc) fun p p' hp _ => ?_
+        simp only [hp.2.2]
+        exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | _ => exact Sim.of_unsupported
+
 end GoLean.GoCore.Machine
