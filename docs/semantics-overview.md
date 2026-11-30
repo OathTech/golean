@@ -114,8 +114,9 @@ allocation, element runs, pointer equality, the seven targeted wide operators' v
 (`applyStmtOpValue_rename`, `applyStmtOpValue_rename_panic`; the choice stream and pick records
 equal on both sides), and EVERY strict operator (`applyStrictOp_sim`, one statement over the
 operator: Go's `==`, conversions, indexing, slicing, map lookup, type assertion and the rest).
-NOT proved: assignment targets, the sync and comma-ok operators, the wide operators' stores,
-frame entry, the step itself, and the refusal cases. Known places where a number IS used,
+Also proved: assignment targets (`storeTarget_sim`), the comma-ok sources (`applyRhsOp_sim`) and
+the sync operators at a fixed environment and continuation (`applySyncOp_sim`). NOT proved: the
+wide operators' stores, frame entry, the step itself, and the refusal and fatal cases. Known places where a number IS used,
 which the statements exclude or will exclude by decision: a global's address (it is in the
 program text), the race detector's state (its shadow is sorted by address), the observation
 JSON and the seeded readout (they print or subtract address numbers), and the bounds checks

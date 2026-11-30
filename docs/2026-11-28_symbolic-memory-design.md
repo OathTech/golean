@@ -172,6 +172,9 @@ so far.
 | `GoLean/GoCore/RenamePanic.lean` | the panic clause (`PanicSim`: the left side's panic is the right side's, same text): `loadLoc_panicSim`, `Mem.load_panicSim`, `Mem.loadElems_panicSim`, `Mem.loadRun_panicSim`, `Mem.loadSlice_panicSim`, the plans' `applyStmtOpValue_planWith_panicSim`, and `applyStmtOpValue_rename_panic`. Stores, allocation and the normalizer never panic, so they have no clause |
 | `GoLean/GoCore/RenameThrough.lean` | pointer equality under an injective renaming (`Loc.canon_rename`, `Loc.canon_beq_rename`); the declared leaf type and the retag decision (`cellLeafTy_rename`, `cellRetag?_rename`); `Mem.storeThrough_rename` |
 | `GoLean/GoCore/RenameStrict.lean`, `RenameEq.lean`, `RenameStrictMore.lean`, `RenameConv.lean`, `RenameAssert.lean`, `RenameMap.lean`, `RenameArrayLit.lean`, `RenameStrictAll.lean` | **every strict operator**: `applyStrictOp_sim`, ONE statement quantified over the operator and proved by an exhaustive match — under `π.Injective`, `Store.Rel π s s'` and renamed operands, `Sim (StrictRel π s s') (applyStrictOp ctx s leafOf op vs) (applyStrictOp ctx s' leafOf' op vs')`: a success is a success with the value renamed and each side's store unchanged, a panic is the same panic (`Sim`, `StrictRel`). `leafOf` is arbitrary on each side (traces are not related); no premise about globals; no operator excluded (`bytesFromString` / `runesFromString` are refused by `applyStrictOp` itself and belong to `applyStrictOpPick`). Beneath it: Go's `==` (`valueEq_sim`), conversions (`convertValueToTy_sim`), type assertion with its panic text (`typeAssertPanicMessage_payload`), map lookup (`mapEntryIndex?_sim`), slicing, indexing, `len`/`cap`, literals, `min`/`max` |
+| `GoLean/GoCore/RenameTarget.lean` | assignment targets: `storeTarget_sim` (a pointer, field, index or map-element store; the same renaming before and after), with `TargetRef.rename`, `completeTargetRef_rename`, `resolveChain_sim`, `mapAssignValue_plan_sim`, `Mem.mapWrite_rename`, `mapEntries_sim` |
+| `GoLean/GoCore/RenameRhs.lean` | the comma-ok sources: `applyRhsOp_sim`, one statement over the source; `mapLookupValue_sim` |
+| `GoLean/GoCore/RenameSync.lean` | the sync operators: `applySyncOp_sim`, one statement over the operator at the SAME environment and continuation on both sides (`SyncCfgRel`); excluded by name through `SyncOp.frameFree`: `Once.Do`'s begin and a TRY head with a result target, which deliver through the environment. The fatal throws are not stated (neither a success nor a recoverable panic) |
 
 Not yet stated:
 
@@ -184,9 +187,10 @@ Not yet stated:
   each side separately;
 - the globals premise as a named predicate (first needed where a global's address is produced,
   in the step's evaluation of `Expr.global`, not in any operator so far);
-- NEXT, in the customer's order: `storeTarget` (with `resolveChain` and `mapAssignValue.plan`),
-  `applySyncOp`, `applyRhsOp`, the machine's own `applyStmtOp` (the value form followed by the
-  store into the target, and the untargeted operators), the resolution half of `enterFrame`,
+- NEXT, in the customer's order (its session's request of 2026-11-30, relayed): the resolution
+  half of `enterFrame` first — the first place an ENVIRONMENT has to be renamed — then the
+  machine's own `applyStmtOp` (the value form followed by the
+  store into the target, and the untargeted operators),
   the map-iteration and unsequenced helpers, `applyStrictOpPick`; each with one closing
   statement over its operator; then everything above the operators (levels 3 to 5 of §2).
 
