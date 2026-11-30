@@ -215,8 +215,17 @@ Observations made while proving the strict operators (none is a dependence there
 
 ## 7. Above the operators: environments, continuations, the step (PROPOSAL, 2026-11-30)
 
-[AGENT] lane `design/symbolic-step-1130`. A proposal for the owner; nothing in this section is
-built. Decisions 7 to 11 below are open.
+[AGENT] lane `design/symbolic-step-1130`. A proposal for the owner. **Decided 2026-11-30
+([USER]): 7 (the order) and 8 (growth in the determined form) as recommended; 9 to 11 are open.**
+Built so far (lane `core/symbolic-env-1130`, `GoLean/GoCore/RenameEnv.lean`): `LocalEnv.rename`
+with its lookup / declare / pushScope laws, `Renaming.extendRange`, `Grows`, and frame entry
+(`enterFrame_sim`).
+
+CORRECTION to §7.1, 2026-11-30: the customer's session answered (relayed, not an owner decision)
+that its layers do NOT call the environment-taking operators — they bind each variable
+themselves, and at a frame entry their upper store grows by fewer cells than the lower, so a
+both-sides-grow-by-k statement is not one they can apply. So nothing in §7 has a waiting
+consumer; all of it is GoLean's own step and run theorems.
 
 ### 7.1 What is left, and for whom
 
