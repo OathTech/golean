@@ -104,6 +104,17 @@ value's shape, the frame over the memory frame laws, well-formedness with the va
 which forms draw from the stream, agreement under table slices, and the step equations at the
 apply position (`retV_stmtOpK_apply_value` and its twins).
 
+**Addresses are symbolic (in progress, 2026-11-30).** The machine uses an address by equality
+only, and that is being proved level by level as commutation with a renaming of addresses — a
+partial injection between the live cells of two stores that may differ in size (`Renaming`,
+`Store.Rel`; `GoLean/GoCore/Rename*.lean`). Proved so far, for successes and in one direction
+with inversion lemmas for the other: loads, the normalizer, stores, allocation, element runs and
+the seven targeted wide operators' value forms (`applyStmtOpValue_rename`, the choice stream and
+pick records equal on both sides). Two things a renaming may not move or does not cover, by
+decision: a global's address (it is in the program text) and the race detector's state (its
+shadow is sorted by address). `docs/2026-11-28_symbolic-memory-design.md` has the statement, the
+inventory of where an address number is used, and what is not yet stated.
+
 ## 3. The labelled step
 
 Every step carries a label `StepLabel := { trace, picks, out }` (`Ops.lean`):

@@ -154,18 +154,31 @@ dependence this inventory missed. It gets named here as a finding rather than as
 
 ## 6. What is proved so far (2026-11-30)
 
-On branch `design/symbolic-memory-1128`, in the build, not merged, not contracted. Each is in
-one direction (left answers ⇒ right answers renamed); the converse is the same statement at the
-inverse renaming.
+On branch `design/symbolic-memory-1128`, in the build, not contracted. Each statement is in one
+direction (the left side answers ⇒ the right side answers, renamed); the converse is the same
+statement at the inverse renaming (`Renaming.IsInv`, `Store.Rel.inv`). Only SUCCESSES are stated
+so far.
 
 | module | statements |
 |---|---|
-| `GoLean/GoCore/Rename.lean` | the definitions (`Renaming`, `Loc.rename`, `GoValue.rename`, `HeapCell.rename`, `Store.Rel`), monotonicity in extension, `Store.Rel.allocCell`, inversion (`Renaming.IsInv`, `Renaming.invBelow`, `…rename_inv`, `Store.Rel.inv`) |
+| `GoLean/GoCore/Rename.lean` | the definitions (`Renaming`, `Loc.rename`, `GoValue.rename`, `HeapCell.rename`, `Store.Rel`), monotonicity in extension, `Store.Rel.allocCell`, inversion (`Renaming.IsInv`, the computable `Renaming.invBelow`, `…rename_inv`, `Store.Rel.inv`) |
 | `GoLean/GoCore/RenameMem.lean` | loads: `loadLoc_rename`, `Mem.load_rename` |
-| `GoLean/GoCore/RenameNorm.lean` | the normalizer: `normalizeValueForTy_renameComm`, and the box walk `GoValue.boxesNormal_rename` |
-| `GoLean/GoCore/RenameStore.lean` | writes and allocation: `writeAt_rename`, `storeLoc_rename`, `Mem.store_rename` (same renaming before and after), `Store.alloc_rename` (the renaming extended by the two fresh addresses) |
+| `GoLean/GoCore/RenameNorm.lean` | the normalizer: `normalizeValueForTy_renameComm`; the box walk `GoValue.boxesNormal_rename` |
+| `GoLean/GoCore/RenameStore.lean` | writes and allocation: `writeAt_rename`, `storeLoc_rename`, `Mem.store_rename` (the same renaming before and after), `Store.alloc_rename` (the renaming extended by the two fresh addresses) |
+| `GoLean/GoCore/RenameRun.lean` | element runs and slices: `Mem.loadElems_rename`, `Mem.storeElems_rename`, `Mem.loadRun_rename`, `Mem.storeRun_rename`, `Mem.loadSlice_rename`; `SliceValue.Renamed` |
+| `GoLean/GoCore/RenameBuild.lean` | a value with no location in it is its own image (`GoValue.rename_of_locSup_zero`); related loops end related (`forIn_list_rel`); `buildAppendBackingValue_rename` |
+| `GoLean/GoCore/RenameWide.lean` | the seven targeted wide operators: `applyStmtOpValueCore_planWith_rename`, `applyStmtOpValue_planWith_rename` (at any target check), `applyStmtOpValue_rename`; the outcome relation `WideRel` — the value renamed and the stores related under `π`, or under `π` extended by the two stores' next addresses; the residual choice stream and the pick records EQUAL |
 
-Not yet: the access trace as a renamed object (the store theorem gives the right side's trace
-explicitly), the refusal and panic clauses of §2 (only successes are stated so far),
-`Mem.storeThrough`'s retagging, pointer equality, the globals premise, the multi-cell writes
-(`Mem.storeElems`, `Mem.storeRun`), and every operator above the memory primitives.
+Not yet stated:
+
+- the refusal and panic clauses of §2 (same constructor, same panic text);
+- the access trace as a renamed object (`Mem.store_rename` gives the right side's trace
+  explicitly; the other statements leave it existential);
+- the left frame as part of these statements (cells outside the renaming untouched, a dead cell
+  stays dead) — the existing frame laws (`storeLoc_frame`, `applyStmtOpValue_frame`) say it of
+  each side separately;
+- `Mem.storeThrough`'s retagging, pointer equality under an injective renaming, the globals
+  premise as a named predicate;
+- the machine's own `applyStmtOp` (the value form followed by the store into the target),
+  `applyStrictOp`, the resolution half of `enterFrame`, the map-iteration and unsequenced
+  helpers, and everything above the operators (levels 3 to 5 of §2).

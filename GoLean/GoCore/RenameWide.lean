@@ -301,4 +301,156 @@ theorem applyStmtOpValueCore_planWith_rename {π : Renaming} {s s' : Store}
       cases hplan
     all_goals (simp only [stuck_def] at hplan; cases hplan)
 
+/-- **The seven targeted wide operators commute with the renaming** (their one text, at any
+target check): the plan succeeds on the renamed operands in the related store, its commit
+returns the value renamed and leaves related stores, under `π` or `π` extended by the two next
+addresses; the choice stream left and the pick records are the same on both sides. -/
+theorem applyStmtOpValue_planWith_rename {π : Renaming} {s s' : Store}
+    (hrel : Store.Rel π s s') (hπ : π.Injective) {check : Except Stop Unit} {ch : Choices}
+    {op : StmtOp} {nt : Nat} {vs vs' : List GoValue}
+    {c : Commit (GoValue × Store × Choices × List PickRecord × AccessTrace)} {v : GoValue}
+    {s₁ : Store} {ch' : Choices} {ps : List PickRecord} {tr : AccessTrace}
+    (hvs : renameList π vs = some vs')
+    (hplan : applyStmtOpValue.planWith ctx check s ch op nt vs = .ok c)
+    (h : c s = .ok (v, s₁, ch', ps, tr)) :
+    ∃ c' v' s₁' tr', applyStmtOpValue.planWith ctx check s' ch op nt vs' = .ok c'
+      ∧ c' s' = .ok (v', s₁', ch', ps, tr') ∧ WideRel π s s' v v' s₁ s₁' := by
+  rw [applyStmtOpValue.planWith.eq_def] at hplan
+  split at hplan
+  · -- appendSlice
+    rename_i elem
+    split at hplan
+    · rename_i sliceV elemsV
+      obtain ⟨sliceV', r1, rfl, hslv, hr1⟩ := renameList_cons_inv hvs
+      obtain ⟨elemsV', r2, rfl, helv, hr2⟩ := renameList_cons_inv hr1
+      cases renameList_nil_inv hr2
+      simp only [bind_eq_ok, pure_eq_ok] at hplan
+      obtain ⟨slice, hslice, elems, helems, u1, hv1, u2, hv2, ⟨elemValues, trE⟩, hload, hplan⟩ :=
+        hplan
+      dsimp only at hplan
+
+      obtain ⟨u, hck, hplan⟩ := hplan
+      obtain ⟨slice', hslice', hsr⟩ := valueAsSlice_rename hslice hslv
+      obtain ⟨elems', helems', her⟩ := valueAsSlice_rename helems helv
+      obtain ⟨ev', trE', hev, hload'⟩ := Mem.loadSlice_rename hrel her hload
+      have hsize : ev'.toArray.size = elemValues.size := by simpa using renameList_length hev
+      have hlen : slice'.len = slice.len := hsr.2.2.1
+      have hcap : slice'.cap = slice.cap := hsr.2.2.2
+      split at hplan
+      · -- in place
+        rename_i hfit
+        simp only [Except.ok.injEq] at hplan
+        subst hplan
+        obtain ⟨hc, rfl, rfl⟩ := Commit.valueWithStream_eq_ok.mp h
+        simp only [bind_eq_ok, Except.ok.injEq, Prod.mk.injEq] at hc
+        obtain ⟨⟨current, trW⟩, hwrite, rfl, rfl, rfl⟩ := hc
+        obtain ⟨current', trW', hwrite', hrel'⟩ :=
+          Mem.storeRun_rename hπ hrel hsr (start := slice.len) hev hwrite
+        refine ⟨Commit.valueWithStream ch' [] fun s => do
+            let (current, trW) ← Mem.storeRun ctx s slice' slice'.len ev'.toArray.toList
+            return (.slice { slice' with len := slice'.len + ev'.toArray.size }, current,
+              trE' ++ trW),
+          .slice { slice' with len := slice'.len + ev'.toArray.size }, current', trE' ++ trW',
+          ?_, ?_, ?_⟩
+        · simp only [applyStmtOpValue.planWith, hslice', helems', validateSlice_renamed hsr,
+            validateSlice_renamed her, hv1, hv2, hload', hck, hsize, hlen, hcap, bind,
+            Except.bind, ite_eq_left hfit]
+          rfl
+        · refine Commit.valueWithStream_eq_ok.mpr ⟨?_, rfl, rfl⟩
+          simp only [hlen, hwrite', bind, Except.bind]
+          rfl
+        · refine ⟨π, π.le_refl, hπ, ?_, hrel', .inl rfl⟩
+          have hr := hsr.1
+          simp [GoValue.rename, hr, hsize, hlen, hcap, hsr.2.1]
+      · -- spill
+        rename_i hfit
+        simp only [bind_eq_ok] at hplan
+        obtain ⟨elemSize, hsz, hplan⟩ := hplan
+        split at hplan
+        · simp [Bind.bind, Except.bind] at hplan
+        rename_i hr16
+        simp only [bind_eq_ok, Except.ok.injEq] at hplan
+        obtain ⟨pointerful, hhp, ⟨oldValues, trO⟩, hold, uf, hfoot, backing, hbacking, hplan⟩ :=
+          hplan
+        dsimp only at hbacking hplan hfoot
+        subst hplan
+        obtain ⟨hc, rfl, rfl⟩ := Commit.valueWithStream_eq_ok.mp h
+        simp only [bind_eq_ok, Except.ok.injEq, Prod.mk.injEq] at hc
+        obtain ⟨⟨base, σa⟩, halloc, hc⟩ := hc
+        dsimp only at hc
+        obtain ⟨rfl, rfl, rfl⟩ := hc
+        obtain ⟨ov', trO', hov, hold'⟩ := Mem.loadSlice_rename hrel hsr hold
+        obtain ⟨backing', hb', hbuild'⟩ := buildAppendBackingValue_rename
+          (oldValues' := ov'.toArray) (elemValues' := ev'.toArray)
+          (by simpa [ArrRel] using hov) (by simpa [ArrRel] using hev) hbacking
+        obtain ⟨l', s₁', halloc', hw⟩ := wideRel_alloc
+          (mk := fun l => .slice { base := some l, offset := 0, len := (slice.len + elemValues.size), cap := (appendSpillCapAt elemSize pointerful slice.cap (slice.len + elemValues.size) (Choices.consumeAtE .appendSpill (appendSpillWidth slice.cap (slice.len + elemValues.size)) ch).1) })
+          hrel hπ hb'
+          (fun π' l l' hl => by simp [GoValue.rename, renameOptLoc, hl]) halloc
+        refine ⟨Commit.valueWithStream (Choices.consumeAtE .appendSpill (appendSpillWidth slice.cap (slice.len + elemValues.size)) ch).2.1 (Choices.consumeAtE .appendSpill (appendSpillWidth slice.cap (slice.len + elemValues.size)) ch).2.2 fun s => do
+            let (base, current) ← Store.alloc ctx s backing' (.array (appendSpillCapAt elemSize pointerful slice.cap (slice.len + elemValues.size) (Choices.consumeAtE .appendSpill (appendSpillWidth slice.cap (slice.len + elemValues.size)) ch).1) elem)
+            return (.slice { base := some base, offset := 0, len := (slice.len + elemValues.size), cap := (appendSpillCapAt elemSize pointerful slice.cap (slice.len + elemValues.size) (Choices.consumeAtE .appendSpill (appendSpillWidth slice.cap (slice.len + elemValues.size)) ch).1) }, current, trE' ++ trO'),
+          _, s₁', trE' ++ trO', ?_, ?_, hw⟩
+        · simp only [applyStmtOpValue.planWith, hslice', helems', validateSlice_renamed hsr,
+            validateSlice_renamed her, hv1, hv2, hload', hck, hsize, hlen, hcap, bind,
+            Except.bind, ite_eq_right hfit, hsz, ite_eq_right hr16, hhp, hold', hfoot, hbuild']
+          rfl
+        · refine Commit.valueWithStream_eq_ok.mpr ⟨?_, rfl, rfl⟩
+          simp only [halloc', bind, Except.bind]
+          rfl
+    · simp at hplan
+  · -- the `[0, n)` draw: an integer bound, no memory touched
+    have hplan0 := hplan
+    split at hplan
+    · rename_i n
+      obtain ⟨bv', r1, rfl, hbv, hr1⟩ := renameList_cons_inv hvs
+      cases renameList_nil_inv hr1
+      simp only [GoValue.rename, Option.some.injEq] at hbv
+      subst hbv
+      simp only [bind_eq_ok] at hplan
+      obtain ⟨u, hck, hplan⟩ := hplan
+      split at hplan
+      · simp at hplan
+      · rename_i hlt
+        simp only [pure_eq_ok, Except.ok.injEq] at hplan
+        subst hplan
+        obtain ⟨hc, rfl, rfl⟩ := Commit.valueWithStream_eq_ok.mp h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at hc
+        obtain ⟨rfl, rfl, rfl⟩ := hc
+        refine ⟨_, _, s', [], (by rw [applyStmtOpValue.planWith.eq_def]; exact hplan0), ?_,
+          π, π.le_refl, hπ, rfl, hrel, .inl rfl⟩
+        exact Commit.valueWithStream_eq_ok.mpr ⟨rfl, rfl, rfl⟩
+    · simp at hplan
+  · -- the five stream-free operators
+    simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hplan
+    obtain ⟨c₀, hcore, rfl⟩ := hplan
+    obtain ⟨hc, rfl, rfl⟩ := Commit.valueWithStream_eq_ok.mp h
+    obtain ⟨c₀', v', s₁', tr', hcore', hc', hw⟩ :=
+      applyStmtOpValueCore_planWith_rename hrel hπ hvs hcore hc
+    refine ⟨Commit.valueWithStream ch' [] c₀', v', s₁', tr', ?_,
+      Commit.valueWithStream_eq_ok.mpr ⟨hc', rfl, rfl⟩, hw⟩
+    rename_i hna hnr
+    cases op with
+    | appendSlice e => exact (hna e rfl).elim
+    | randIntn => exact (hnr rfl).elim
+    | _ => simp only [applyStmtOpValue.planWith, hcore', bind, Except.bind]; rfl
+
+/-- **A wide operator's value form commutes with the renaming.** In related stores, on operands
+renamed: when the value form answers on the left it answers on the right with the SAME residual
+choice stream and the SAME pick records, the value renamed and the stores related under `π` or
+under `π` extended by the two stores' next addresses (`WideRel`). -/
+theorem applyStmtOpValue_rename {π : Renaming} {s s' : Store} (hrel : Store.Rel π s s')
+    (hπ : π.Injective) {ch : Choices} {op : StmtOp} {nt : Nat} {vs vs' : List GoValue}
+    {v : GoValue} {s₁ : Store} {ch' : Choices} {ps : List PickRecord} {tr : AccessTrace}
+    (hvs : renameList π vs = some vs')
+    (h : applyStmtOpValue ctx s ch op nt vs = .ok (v, s₁, ch', ps, tr)) :
+    ∃ v' s₁' tr', applyStmtOpValue ctx s' ch op nt vs' = .ok (v', s₁', ch', ps, tr')
+      ∧ WideRel π s s' v v' s₁ s₁' := by
+  unfold applyStmtOpValue applyStmtOpValue.plan at h ⊢
+  rw [bind_eq_ok] at h
+  obtain ⟨c, hplan, hc⟩ := h
+  obtain ⟨c', v', s₁', tr', hplan', hc', hw⟩ :=
+    applyStmtOpValue_planWith_rename hrel hπ hvs hplan hc
+  exact ⟨v', s₁', tr', bind_eq_ok.mpr ⟨c', hplan', hc'⟩, hw⟩
+
 end GoLean.GoCore.Machine
