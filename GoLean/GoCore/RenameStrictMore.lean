@@ -158,4 +158,89 @@ theorem applyStrictOp_sim_indexGet {π : Renaming} {s s' : Store} (h : Store.Rel
     exact ⟨fun _ hx => (by cases hx), PanicSim.rfl⟩
   | _ => exact Sim.of_stuck
 
+/-! ## Struct literals -/
+
+theorem Sim.map {α α' β β' : Type} {R : α → α' → Prop} {S : β → β' → Prop}
+    {x : Except Stop α} {x' : Except Stop α'} {f : α → β} {f' : α' → β'} (hx : Sim R x x')
+    (hf : ∀ a a', R a a' → S (f a) (f' a')) : Sim S (f <$> x) (f' <$> x') := by
+  refine ⟨fun b hb => ?_, fun m hm => ?_⟩
+  · cases hxa : x with
+    | error e => rw [hxa] at hb; cases hb
+    | ok a =>
+      rw [hxa] at hb
+      cases hb
+      obtain ⟨a', hx', hr⟩ := hx.1 a hxa
+      exact ⟨f' a', by rw [hx']; rfl, hf a a' hr⟩
+  · cases hxa : x with
+    | error e =>
+      rw [hxa] at hm
+      have he : e = Stop.panic m := Except.error.inj hm
+      subst he
+      rw [hx.2 m hxa]
+      rfl
+    | ok a => rw [hxa] at hm; cases hm
+
+/-- The normalizer, both clauses (it never panics). -/
+theorem normalizeValueForTy_sim {π : Renaming} (ty : Ty) {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (fun w w' => GoValue.rename π w = some w') (normalizeValueForTy ctx ty v)
+      (normalizeValueForTy ctx ty v') :=
+  ⟨fun w hw => by
+      obtain ⟨w', hw', hn⟩ := normalizeValueForTy_renameComm π ty v v' w hv hw
+      exact ⟨w', hn, hw'⟩,
+    PanicSim.of_noPanic (normalizeValueForTy_noPanic ty v)⟩
+
+theorem buildStructFields_sim {π : Renaming} :
+    ∀ (defs : List FieldDef) (vs : List GoValue) {vs' : List GoValue},
+      renameList π vs = some vs' →
+      Sim (fun a a' => renameFields π a.toList = some a'.toList)
+        (buildStructFields ctx defs vs) (buildStructFields ctx defs vs')
+  | [], [], vs', h => by
+    cases renameList_nil_inv h
+    simp only [buildStructFields]
+    exact Sim.pure rfl
+  | [], v :: vs, vs', h => by
+    obtain ⟨v', vs₂, rfl, -, -⟩ := renameList_cons_inv h
+    simp only [buildStructFields]
+    exact Sim.of_internal
+  | d :: ds, [], vs', h => by
+    cases renameList_nil_inv h
+    simp only [buildStructFields]
+    exact Sim.of_internal
+  | d :: ds, v :: vs, vs', h => by
+    obtain ⟨v', vs₂, rfl, hv, hvs⟩ := renameList_cons_inv h
+    simp only [buildStructFields]
+    refine Sim.bind (normalizeValueForTy_sim d.typ hv) fun w w' hw _ => ?_
+    refine Sim.bind (buildStructFields_sim ds vs hvs) fun tl tl' htl _ => ?_
+    refine Sim.pure ?_
+    simp only [Array.toList_append, List.cons_append, List.nil_append, renameFields, hw, htl]
+
+theorem buildStructValue_sim {π : Renaming} (ty : Ty) {vs vs' : List GoValue}
+    (hvs : renameList π vs = some vs') :
+    Sim (fun w w' => GoValue.rename π w = some w') (buildStructValue ctx ty vs.toArray)
+      (buildStructValue ctx ty vs'.toArray) := by
+  have hlen : vs'.length = vs.length := renameList_length hvs
+  unfold buildStructValue
+  cases hres : ctx.types.resolve ctx.types.size ty with
+  | error e => exact Sim.sameError
+  | ok body =>
+    cases body with
+    | struct name fields =>
+      simp only [List.size_toArray, hlen]
+      split
+      · exact Sim.of_stuck
+      · refine Sim.map (buildStructFields_sim fields.toList vs hvs) fun a a' ha => ?_
+        simp only [GoValue.rename, ha, Option.map_some, Array.toArray_toList]
+    | interfaceDecl name => exact Sim.of_unsupported
+    | «opaque» n f => exact Sim.of_unsupported
+    | plain t => cases t <;> exact Sim.of_unsupported
+
+theorem applyStrictOp_sim_structLit {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {ty : Ty} {vs vs' : List GoValue}
+    (hvs : renameList π vs = some vs') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.structLit ty) vs)
+      (applyStrictOp ctx s' leafOf' (.structLit ty) vs') := by
+  simp only [applyStrictOp]
+  exact Sim.bind (buildStructValue_sim ty hvs) fun w w' hw _ => Sim.pure ⟨hw, rfl, rfl⟩
+
 end GoLean.GoCore.Machine

@@ -183,16 +183,19 @@ Not yet stated:
   each side separately;
 - the globals premise as a named predicate (first needed where a global's address is produced,
   in the step's evaluation of `Expr.global`, not in any operator so far);
-- `applyStrictOp` — IN PROGRESS on branch `core/symbolic-strict-1130` (`RenameStrict.lean`, both
-  clauses per operator through the relation `Sim`: successes related, panics equal). Proved,
-  34 operators: the twenty-two scalar ones (`applyStrictOp_sim_scalar`: arithmetic, bitwise,
-  shifts, negation, ordering, rune decoding), `addrOfDeref`, `fieldAddr`, `fieldGet`, `deref`
-  (with its retag), `funcValOf`, `defaultValueOf`, `toInterface`, `lengthOf`, `capacityOf`,
-  `indexAddr`, `sliceExpr` (both forms). Still to do: Go's `==` on every type (`eqCmp`,
-  `neqCmp` — `valueEq`, the hardest: a recursion over the left operand through arrays, struct
-  fields and interface boxes), `convert`, `indexGet`, `mapGet`, `typeAssert`, `structLit`,
-  `arrayLit`, `nilLit`, `minOf`, `maxOf`, the string/byte/rune conversions, `floatBits`; then
-  the one statement over all operators;
+- `applyStrictOp` — IN PROGRESS on branch `core/symbolic-strict-1130` (`RenameStrict.lean`,
+  `RenameEq.lean`, `RenameStrictMore.lean`; both clauses per operator through the relation
+  `Sim`: successes related, panics equal; `leafOf` arbitrary on each side, the store unchanged
+  on each side). Proved, 40 operators: the twenty-two scalar ones (`applyStrictOp_sim_scalar`),
+  `addrOfDeref`, `fieldAddr`, `fieldGet`, `deref` (with its retag), `funcValOf`,
+  `defaultValueOf`, `toInterface`, `lengthOf`, `capacityOf`, `indexAddr`, `indexGet`,
+  `sliceExpr` (both forms), `nilLit`, `floatBits`, `structLit`, and Go's `==` on every type
+  (`valueEq_sim`, with `eqCmp` and `neqCmp`) — pointers compared by canonical location and
+  channels by base location, equality only. Still to do: `convert`, `mapGet`, `typeAssert`,
+  `arrayLit`, `minOf`, `maxOf`, `stringFromByteSlice`, `stringFromRuneSlice`; then ONE statement
+  quantified over the operator, by an exhaustive match (the customer's lifter has one rule for
+  every operator), naming `bytesFromString` / `runesFromString` as the two that `applyStrictOp`
+  refuses outright (they run through `applyStrictOpPick`);
 - the machine's own `applyStmtOp` (the value form followed by the store into the target, and
   the untargeted operators), the resolution half of `enterFrame`, the map-iteration and
   unsequenced helpers, and everything above the operators (levels 3 to 5 of §2).
