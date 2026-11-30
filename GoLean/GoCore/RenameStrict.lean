@@ -342,4 +342,139 @@ theorem applyStrictOp_sim_scalar {π : Renaming} {s s' : Store} {leafOf leafOf' 
       | (cases hop; done)
       | (simp only [applyStrictOp]; strict_tail)
 
+/-! ## Operators that carry locations: addresses, fields, dereference, literals -/
+
+/-- Reading an operand as a location: an address gives its renamed location, `nil` is the same
+nil-dereference panic on both sides, anything else refuses on the left. -/
+theorem valueAsLoc_sim {π : Renaming} {v v' : GoValue} (hv : GoValue.rename π v = some v') :
+    Sim (fun l l' => Loc.rename π l = some l') (valueAsLoc v) (valueAsLoc v') := by
+  cases v with
+  | addr l =>
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨l', hl, rfl⟩ := hv
+    exact Sim.pure hl
+  | nil =>
+    simp only [GoValue.rename, Option.some.injEq] at hv
+    subst hv
+    exact ⟨fun _ h => (by cases h), PanicSim.rfl⟩
+  | _ => exact Sim.of_stuck
+
+/-- A load, both clauses. -/
+theorem loadLoc_sim {π : Renaming} {s s' : Store} (h : Store.Rel π s s') {l l' : Loc}
+    (hl : Loc.rename π l = some l') :
+    Sim (fun v v' => GoValue.rename π v = some v') (loadLoc ctx s l) (loadLoc ctx s' l') :=
+  ⟨fun v hv => by
+      obtain ⟨v', hv', hl'⟩ := loadLoc_rename h hl hv
+      exact ⟨v', hl', hv'⟩,
+    loadLoc_panicSim h hl⟩
+
+/-- The retag of a value read through a converted struct pointer commutes with the renaming. -/
+theorem retagStruct_rename {π : Renaming} (types : TypeEnv) (name : TypeId) {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    GoValue.rename π (retagStruct types name v) = some (retagStruct types name v') := by
+  cases v with
+  | struct actual fields =>
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨fs', hfs, rfl⟩ := hv
+    simp only [retagStruct]
+    split <;> simp only [GoValue.rename, hfs, Option.map_some]
+  | _ =>
+    cases v' <;> first
+      | exact hv
+      | (simp [GoValue.rename] at hv; done)
+      | (simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+         obtain ⟨_, -, hx⟩ := hv
+         cases hx)
+
+theorem derefRetag_rename {π : Renaming} (ty : Ty) {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    GoValue.rename π (derefRetag ctx ty v) = some (derefRetag ctx ty v') := by
+  unfold derefRetag
+  split
+  · exact retagStruct_rename _ _ hv
+  · exact hv
+
+theorem applyStrictOp_sim_addrOfDeref {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {v v' : GoValue} (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf .addrOfDeref [v])
+      (applyStrictOp ctx s' leafOf' .addrOfDeref [v']) := by
+  simp only [applyStrictOp]
+  exact Sim.bind (valueAsLoc_sim hv) fun l l' hl _ =>
+    Sim.pure ⟨by simp only [GoValue.rename, hl, Option.map_some], rfl, rfl⟩
+
+theorem applyStrictOp_sim_fieldAddr {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {tid : TypeId} {f : String} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.fieldAddr tid f) [v])
+      (applyStrictOp ctx s' leafOf' (.fieldAddr tid f) [v']) := by
+  simp only [applyStrictOp]
+  exact Sim.bind (valueAsLoc_sim hv) fun l l' hl _ =>
+    Sim.pure ⟨by simp only [GoValue.rename, Loc.rename, hl, Option.map_some], rfl, rfl⟩
+
+theorem applyStrictOp_sim_deref {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {leafOf leafOf' : Loc → Loc} {ty : Ty} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.deref ty) [v])
+      (applyStrictOp ctx s' leafOf' (.deref ty) [v']) := by
+  simp only [applyStrictOp, Mem.loadFor]
+  refine Sim.bind (valueAsLoc_sim hv) fun l l' hl _ => ?_
+  refine Sim.bind (R := fun r r' => GoValue.rename π r.1 = some r'.1)
+    (Sim.bind (loadLoc_sim h hl) fun x x' hx _ => Sim.pure hx) fun r r' hr _ => ?_
+  exact Sim.pure ⟨derefRetag_rename ty hr, rfl, rfl⟩
+
+theorem applyStrictOp_sim_fieldGet {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {tid : TypeId} {f : String} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.fieldGet tid f) [v])
+      (applyStrictOp ctx s' leafOf' (.fieldGet tid f) [v']) := by
+  cases v with
+  | struct actual fields =>
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hv
+    obtain ⟨fs', hfs, rfl⟩ := hv
+    simp only [applyStrictOp]
+    have hrel := StructFields.lookup_rename hfs f
+    split
+    · exact Sim.bindSame fun _ _ => by
+        cases hlk : StructFields.lookup fields f with
+        | none => exact Sim.of_stuck
+        | some w =>
+          rw [hlk] at hrel
+          cases hlk' : StructFields.lookup fs'.toArray f with
+          | none => rw [hlk'] at hrel; exact hrel.elim
+          | some w' => rw [hlk'] at hrel; exact Sim.pure ⟨hrel, rfl, rfl⟩
+    · cases hlk : StructFields.lookup fields f with
+      | none => exact Sim.of_stuck
+      | some w =>
+        rw [hlk] at hrel
+        cases hlk' : StructFields.lookup fs'.toArray f with
+        | none => rw [hlk'] at hrel; exact hrel.elim
+        | some w' => rw [hlk'] at hrel; exact Sim.pure ⟨hrel, rfl, rfl⟩
+  | _ => simp only [applyStrictOp]; exact Sim.of_stuck
+
+theorem applyStrictOp_sim_funcValOf {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {fid : FuncId} {vs vs' : List GoValue}
+    (hvs : renameList π vs = some vs') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.funcValOf fid) vs)
+      (applyStrictOp ctx s' leafOf' (.funcValOf fid) vs') := by
+  simp only [applyStrictOp]
+  exact Sim.pure ⟨by simp only [GoValue.rename, hvs, Option.map_some], rfl, rfl⟩
+
+theorem applyStrictOp_sim_defaultValueOf {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {ty : Ty} :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.defaultValueOf ty) [])
+      (applyStrictOp ctx s' leafOf' (.defaultValueOf ty) []) := by
+  simp only [applyStrictOp]
+  exact Sim.bindSame fun x hx => Sim.pure ⟨defaultValue_rename π hx, rfl, rfl⟩
+
+theorem applyStrictOp_sim_toInterface {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {target dynamic : Ty} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.toInterface target dynamic) [v])
+      (applyStrictOp ctx s' leafOf' (.toInterface target dynamic) [v']) := by
+  simp only [applyStrictOp]
+  refine Sim.bindSame fun dynTy _ => ?_
+  split
+  · exact Sim.pure ⟨hv, rfl, rfl⟩
+  · exact Sim.pure ⟨by simp only [GoValue.rename, hv, Option.map_some], rfl, rfl⟩
+
 end GoLean.GoCore.Machine
