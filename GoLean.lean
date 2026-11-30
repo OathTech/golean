@@ -31,6 +31,11 @@ import GoLean.GoCore.WideValue
 import GoLean.GoCore.WideValueFacts
 import GoLean.GoCore.Rename
 import GoLean.GoCore.RenameMem
+import GoLean.GoCore.RenameNorm
+import GoLean.GoCore.RenameStore
+import GoLean.GoCore.RenameRun
+import GoLean.GoCore.RenameBuild
+import GoLean.GoCore.RenameWide
 -- The relation-free single-goroutine bridge and projections, re-homed/restored 2026-10-21 (fix
 -- round F1 of the retirement; pending the owner's ruling): `PoolFacts` (ex-MultiSound/PoolTrace/
 -- ProgramTrace) and `PoolProjection` under its own name.
