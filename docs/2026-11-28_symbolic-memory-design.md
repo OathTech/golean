@@ -151,3 +151,21 @@ of it edits the trusted interpreter under the recommendations above.
 
 If a proof at any level needs the renaming to preserve order, or needs a number, that is a
 dependence this inventory missed. It gets named here as a finding rather than assumed away.
+
+## 6. What is proved so far (2026-11-30)
+
+On branch `design/symbolic-memory-1128`, in the build, not merged, not contracted. Each is in
+one direction (left answers ⇒ right answers renamed); the converse is the same statement at the
+inverse renaming.
+
+| module | statements |
+|---|---|
+| `GoLean/GoCore/Rename.lean` | the definitions (`Renaming`, `Loc.rename`, `GoValue.rename`, `HeapCell.rename`, `Store.Rel`), monotonicity in extension, `Store.Rel.allocCell`, inversion (`Renaming.IsInv`, `Renaming.invBelow`, `…rename_inv`, `Store.Rel.inv`) |
+| `GoLean/GoCore/RenameMem.lean` | loads: `loadLoc_rename`, `Mem.load_rename` |
+| `GoLean/GoCore/RenameNorm.lean` | the normalizer: `normalizeValueForTy_renameComm`, and the box walk `GoValue.boxesNormal_rename` |
+| `GoLean/GoCore/RenameStore.lean` | writes and allocation: `writeAt_rename`, `storeLoc_rename`, `Mem.store_rename` (same renaming before and after), `Store.alloc_rename` (the renaming extended by the two fresh addresses) |
+
+Not yet: the access trace as a renamed object (the store theorem gives the right side's trace
+explicitly), the refusal and panic clauses of §2 (only successes are stated so far),
+`Mem.storeThrough`'s retagging, pointer equality, the globals premise, the multi-cell writes
+(`Mem.storeElems`, `Mem.storeRun`), and every operator above the memory primitives.

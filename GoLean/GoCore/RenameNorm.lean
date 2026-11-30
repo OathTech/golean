@@ -377,11 +377,6 @@ theorem normalizeFieldsWithAux_rename {π : Renaming} {f : Ty → GoValue → Ex
               (acc'.push (d.name, head')) out h2 ?_ hout
             simpa only [Array.toList_push] using renameFields_concat hacc hh
 
-end GoLean.GoCore.Machine
-
-namespace GoLean.GoCore.Machine
-open GoLean
-
 theorem normalizeStructValueWith_renameComm {π : Renaming}
     {f : Ty → GoValue → Except Stop GoValue} (hf : ∀ t, RenameComm π (f t)) (name : TypeId)
     (fields : Array FieldDef) : RenameComm π (normalizeStructValueWith f name fields) := by
@@ -469,12 +464,6 @@ theorem normalizeValueForTyTy_renameComm {π : Renaming}
           Except.ok.injEq, reduceCtorEq] at hw ⊢ <;>
         (try (split at hw <;> simp_all)) <;>
         (try (subst hw; simp_all [GoValue.rename, renameOptLoc]))
-
-end GoLean.GoCore.Machine
-
-namespace GoLean.GoCore.Machine
-open GoLean
-variable {ctx : ProgramCtx}
 
 /-- The index layer of the normalizer commutes with the renaming. -/
 theorem normalizeValueForTyAt_renameComm (π : Renaming) (types : TypeEnv) :
