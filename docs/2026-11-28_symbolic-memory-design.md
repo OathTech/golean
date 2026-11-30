@@ -183,11 +183,16 @@ Not yet stated:
   each side separately;
 - the globals premise as a named predicate (first needed where a global's address is produced,
   in the step's evaluation of `Expr.global`, not in any operator so far);
-- `applyStrictOp` — NEXT, and the largest piece: about forty-five operators, among them Go's
-  `==` on every type (`valueEq`), conversions, map lookup, type assertion and slicing. The plan
-  is one relation covering success and panic together with a sequencing rule (the shape
-  `PanicSim.bind` already has), the scalar helpers first (an operand that is a scalar is its own
-  image), then the operators that carry locations;
+- `applyStrictOp` — IN PROGRESS on branch `core/symbolic-strict-1130` (`RenameStrict.lean`, both
+  clauses per operator through the relation `Sim`: successes related, panics equal). Proved,
+  34 operators: the twenty-two scalar ones (`applyStrictOp_sim_scalar`: arithmetic, bitwise,
+  shifts, negation, ordering, rune decoding), `addrOfDeref`, `fieldAddr`, `fieldGet`, `deref`
+  (with its retag), `funcValOf`, `defaultValueOf`, `toInterface`, `lengthOf`, `capacityOf`,
+  `indexAddr`, `sliceExpr` (both forms). Still to do: Go's `==` on every type (`eqCmp`,
+  `neqCmp` — `valueEq`, the hardest: a recursion over the left operand through arrays, struct
+  fields and interface boxes), `convert`, `indexGet`, `mapGet`, `typeAssert`, `structLit`,
+  `arrayLit`, `nilLit`, `minOf`, `maxOf`, the string/byte/rune conversions, `floatBits`; then
+  the one statement over all operators;
 - the machine's own `applyStmtOp` (the value form followed by the store into the target, and
   the untargeted operators), the resolution half of `enterFrame`, the map-iteration and
   unsequenced helpers, and everything above the operators (levels 3 to 5 of §2).

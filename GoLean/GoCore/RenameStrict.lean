@@ -778,4 +778,111 @@ theorem applyStrictOp_sim_indexAddr {π : Renaming} {s s' : Store} (h : Store.Re
   exact Sim.bind (indexTargetLoc_sim h hb hi) fun l l' hl _ =>
     Sim.pure ⟨by simp only [GoValue.rename, hl, Option.map_some], rfl, rfl⟩
 
+/-! ## Slicing, index reads, nil literals -/
+
+theorem sliceFromSlice_sim {π : Renaming} {sl sl' : SliceValue}
+    (hsr : SliceValue.Renamed π sl sl') (lo hi : Int) (m : Option Int) :
+    Sim (fun v v' => GoValue.rename π v = some v') (sliceFromSlice sl lo hi m)
+      (sliceFromSlice sl' lo hi m) := by
+  have hval := validateSlice_renamed hsr
+  obtain ⟨hb, ho, hl, hc⟩ := hsr
+  unfold sliceFromSlice
+  rw [hval, ho, hc]
+  refine Sim.bindSame fun _ _ => ?_
+  cases m with
+  | none =>
+    exact Sim.bindSame fun _ _ =>
+      Sim.pure (by simp only [GoValue.rename, hb, Option.map_some])
+  | some mx =>
+    exact Sim.bindSame fun _ _ => Sim.bindSame fun _ _ =>
+      Sim.pure (by simp only [GoValue.rename, hb, Option.map_some])
+
+theorem sliceFromArray_sim {π : Renaming} {base base' : Loc}
+    (hl : Loc.rename π base = some base') (length : Nat) (lo hi : Int) (m : Option Int) :
+    Sim (fun v v' => GoValue.rename π v = some v') (sliceFromArray base length lo hi m)
+      (sliceFromArray base' length lo hi m) := by
+  unfold sliceFromArray
+  cases m with
+  | none =>
+    exact Sim.bindSame fun _ _ =>
+      Sim.pure (by simp only [GoValue.rename, renameOptLoc, hl, Option.map_some])
+  | some mx =>
+    exact Sim.bindSame fun _ _ => Sim.bindSame fun _ _ =>
+      Sim.pure (by simp only [GoValue.rename, renameOptLoc, hl, Option.map_some])
+
+/-- A slice expression: over a string, a slice, or the array or slice a pointer names. -/
+theorem applySlice_sim {π : Renaming} {s s' : Store} (h : Store.Rel π s s') {b b' : GoValue}
+    (hb : GoValue.rename π b = some b') (lo hi : Int) (m : Option Int) :
+    Sim (fun r r' => GoValue.rename π r.1 = some r'.1 ∧ r.2 = s ∧ r'.2 = s')
+      (applySlice ctx s b lo hi m) (applySlice ctx s' b' lo hi m) := by
+  unfold applySlice
+  cases b with
+  | string value =>
+    simp only [GoValue.rename, Option.some.injEq] at hb
+    subst hb
+    refine Sim.bindSame fun x hx => Sim.pure ⟨?_, rfl, rfl⟩
+    -- a string slice is a string
+    unfold stringSlice at hx
+    simp only [bind, Except.bind] at hx
+    split at hx
+    · cases hx
+    · split at hx
+      · cases hx
+      · cases hx; rfl
+  | slice sl =>
+    obtain ⟨sl', hsl', hsr⟩ := SliceValue.renamed_of_rename hb
+    cases hsl'
+    exact Sim.bind (sliceFromSlice_sim hsr lo hi m) fun x x' hx _ => Sim.pure ⟨hx, rfl, rfl⟩
+  | nil =>
+    simp only [GoValue.rename, Option.some.injEq] at hb
+    subst hb
+    exact ⟨fun _ hx => (by cases hx), PanicSim.rfl⟩
+  | addr l =>
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hb
+    obtain ⟨l', hl, rfl⟩ := hb
+    refine Sim.bind (loadLoc_sim h hl) fun x x' hx _ => ?_
+    cases x with
+    | array values =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hx
+      obtain ⟨vs', hvs, rfl⟩ := hx
+      have hlen : vs'.toArray.size = values.size := by simpa using renameList_length hvs
+      simp only [hlen]
+      exact Sim.bind (sliceFromArray_sim hl values.size lo hi m) fun y y' hy _ =>
+        Sim.pure ⟨hy, rfl, rfl⟩
+    | slice sl =>
+      obtain ⟨sl', hsl', hsr⟩ := SliceValue.renamed_of_rename hx
+      cases hsl'
+      exact Sim.bind (sliceFromSlice_sim hsr lo hi m) fun y y' hy _ => Sim.pure ⟨hy, rfl, rfl⟩
+    | _ => exact Sim.of_stuck
+  | array values => exact Sim.of_unsupported
+  | _ => exact Sim.of_stuck
+
+theorem applyStrictOp_sim_sliceExpr2 {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {leafOf leafOf' : Loc → Loc} {b b' lo lo' hi hi' : GoValue}
+    (hb : GoValue.rename π b = some b') (hlo : GoValue.rename π lo = some lo')
+    (hhi : GoValue.rename π hi = some hi') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.sliceExpr false) [b, lo, hi])
+      (applyStrictOp ctx s' leafOf' (.sliceExpr false) [b', lo', hi']) := by
+  simp only [applyStrictOp]
+  refine Sim.bind (valueAsInt_sim hlo) fun n n' hn _ => ?_
+  subst hn
+  refine Sim.bind (valueAsInt_sim hhi) fun k k' hk _ => ?_
+  subst hk
+  exact Sim.bind (applySlice_sim h hb n k none) fun r r' hr _ => Sim.pure hr
+
+theorem applyStrictOp_sim_sliceExpr3 {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {leafOf leafOf' : Loc → Loc} {b b' lo lo' hi hi' mx mx' : GoValue}
+    (hb : GoValue.rename π b = some b') (hlo : GoValue.rename π lo = some lo')
+    (hhi : GoValue.rename π hi = some hi') (hmx : GoValue.rename π mx = some mx') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.sliceExpr true) [b, lo, hi, mx])
+      (applyStrictOp ctx s' leafOf' (.sliceExpr true) [b', lo', hi', mx']) := by
+  simp only [applyStrictOp]
+  refine Sim.bind (valueAsInt_sim hlo) fun n n' hn _ => ?_
+  subst hn
+  refine Sim.bind (valueAsInt_sim hhi) fun k k' hk _ => ?_
+  subst hk
+  refine Sim.bind (valueAsInt_sim hmx) fun j j' hj _ => ?_
+  subst hj
+  exact Sim.bind (applySlice_sim h hb n k (some j)) fun r r' hr _ => Sim.pure hr
+
 end GoLean.GoCore.Machine
