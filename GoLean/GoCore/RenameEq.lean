@@ -11,6 +11,14 @@ renamed operands, and its one panic (comparing an uncomparable dynamic type) has
 Where an address is compared it is by equality: pointers by their canonical locations
 (`Loc.canon_beq_rename`), channels by their base locations. Everything else `==` reads is a
 constructor, a scalar payload, a struct tag or a length.
+
+Shape of the file. `valueEq` matches on (the resolved type, the left operand, the right operand).
+The proof is one small lemma per left-operand kind and resolved type (`veq_<kind>_<type>`, all
+from one template: unfold both sides, split on the right operand's constructor, close each case
+with `veq_close` — almost every case is a refusal on the left), gathered per left-operand kind
+(`valueEq_sim_<kind>`), and then the recursion over the left operand through arrays, struct
+fields and interface boxes (`valueEq_sim`, `valueEqList_sim`, `valueEqFields_sim`). The split
+into many lemmas keeps each within the default elaboration budget; nothing is raised.
 -/
 
 namespace GoLean.GoCore.Machine
@@ -136,7 +144,7 @@ local macro "veq_close" : tactic => `(tactic| first
   | exact sim_nil_slice (by assumption)
   | exact sim_slice_slice (by assumption) (by assumption)
   | exact sim_map_map (by assumption) (by assumption)
-  | (trace_state; fail "veq_close: open case"))
+  | fail "veq_close: open case")
 
 private theorem veq_unit_bool {π : Renaming} (_hπ : π.Injective) {ty : Ty} {r r' : GoValue}
     (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain .bool))
@@ -2580,5 +2588,917 @@ theorem valueEq_sim_chan {π : Renaming} (hπ : π.Injective) {ty : Ty} {cb cb' 
     | struct sn sfs => exact veq_chan_structB hπ hb hres hr
     | interfaceDecl dn => exact veq_chan_ifaceDeclB hπ hb hres hr
     | «opaque» on ofe => exact veq_chan_opaqueB hπ hb hres hr
+
+/-! ## The recursive left operands: arrays, structs, interface boxes -/
+
+private theorem veq_array_bool {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain .bool))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_intT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {ik : IntKind} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.int ik)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_floatT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {fk : FloatKind} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.float fk)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_stringT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain .string))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_arrayT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {an : Nat} {ae : Ty} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.array an ae)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> first
+    | veq_close
+    | (rename_i vals w hw
+       have h1 : ls'.length = ls.length := renameList_length _hls
+       have h2 : w.length = vals.toList.length := renameList_length hw
+       rw [h1, h2]
+       repeat' first
+         | exact Sim.of_stuck
+         | exact _hrec _ _ _ hw
+         | (split <;> rename_i hc <;> (try simp only [hc, ↓reduceIte])))
+
+private theorem veq_array_sliceT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {se : Ty} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.slice se)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_mapT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {mk mv : Ty} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.map mk mv)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_chanT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {cd : ChanDir} {ce : Ty} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.chan cd ce)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_pointerT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {pe : Ty} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.pointer pe)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_funcT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {fps frs : List Ty} {fva : Bool} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.funcType fps frs fva)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_ifaceT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {iid : TypeId} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.interface iid)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_definedT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {di : TypeIdx} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.defined di)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_unsupT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {uf : String} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.unsupported uf)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_syncT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {sk : GoCore.SyncKind} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.sync sk)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_structB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {sn : TypeId} {sfs : Array FieldDef} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.struct sn sfs))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_ifaceDeclB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {dn : TypeId} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.interfaceDecl dn))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_array_opaqueB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {on : TypeId} {ofe : String} {r r' : GoValue}
+    (_hls : renameList π ls = some ls')
+    (_hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.opaque on ofe))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+theorem valueEq_sim_array {π : Renaming} (hπ : π.Injective) {ty : Ty} {ls ls' : List GoValue} {r r' : GoValue}
+    (hls : renameList π ls = some ls')
+    (hrec : ∀ (e : Ty) (rs rs' : List GoValue), renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx e ls rs) (valueEqList ctx e ls' rs'))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.array ⟨ls⟩) r) (valueEq ctx ty (.array ⟨ls'⟩) r') := by
+  cases hres : ctx.types.resolve ctx.types.size ty with
+  | error e =>
+    rw [valueEq.eq_def ctx ty (.array ⟨ls⟩) r, valueEq.eq_def ctx ty (.array ⟨ls'⟩) r']
+    simp only [hres]
+    exact Sim.sameError
+  | ok body =>
+    cases body with
+    | plain t =>
+      cases t with
+      | bool => exact veq_array_bool hπ hls hrec hres hr
+      | int ik => exact veq_array_intT hπ hls hrec hres hr
+      | float fk => exact veq_array_floatT hπ hls hrec hres hr
+      | string => exact veq_array_stringT hπ hls hrec hres hr
+      | array an ae => exact veq_array_arrayT hπ hls hrec hres hr
+      | slice se => exact veq_array_sliceT hπ hls hrec hres hr
+      | map mk mv => exact veq_array_mapT hπ hls hrec hres hr
+      | chan cd ce => exact veq_array_chanT hπ hls hrec hres hr
+      | pointer pe => exact veq_array_pointerT hπ hls hrec hres hr
+      | funcType fps frs fva => exact veq_array_funcT hπ hls hrec hres hr
+      | interface iid => exact veq_array_ifaceT hπ hls hrec hres hr
+      | defined di => exact veq_array_definedT hπ hls hrec hres hr
+      | unsupported uf => exact veq_array_unsupT hπ hls hrec hres hr
+      | sync sk => exact veq_array_syncT hπ hls hrec hres hr
+    | struct sn sfs => exact veq_array_structB hπ hls hrec hres hr
+    | interfaceDecl dn => exact veq_array_ifaceDeclB hπ hls hrec hres hr
+    | «opaque» on ofe => exact veq_array_opaqueB hπ hls hrec hres hr
+
+private theorem veq_struct_bool {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain .bool))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_intT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {ik : IntKind} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.int ik)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_floatT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {fk : FloatKind} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.float fk)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_stringT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain .string))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_arrayT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {an : Nat} {ae : Ty} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.array an ae)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_sliceT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {se : Ty} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.slice se)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_mapT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {mk mv : Ty} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.map mk mv)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_chanT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {cd : ChanDir} {ce : Ty} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.chan cd ce)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_pointerT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {pe : Ty} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.pointer pe)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_funcT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {fps frs : List Ty} {fva : Bool} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.funcType fps frs fva)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_ifaceT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {iid : TypeId} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.interface iid)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_definedT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {di : TypeIdx} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.defined di)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_unsupT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {uf : String} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.unsupported uf)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_syncT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {sk : GoCore.SyncKind} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.sync sk)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_structB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {sn : TypeId} {sfs : Array FieldDef} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.struct sn sfs))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> first
+    | veq_close
+    | (rename_i tid flds w hw
+       have h1 : lfs'.length = lfs.length := renameFields_length _hls
+       have h2 : w.length = flds.toList.length := renameFields_length hw
+       have e1 : emptyStructAssignable st sn sfs ⟨lfs'⟩ = emptyStructAssignable st sn sfs ⟨lfs⟩ := by
+         simp [emptyStructAssignable, Array.isEmpty, h1]
+       have e2 : emptyStructAssignable tid sn sfs ⟨w⟩
+           = emptyStructAssignable tid sn sfs ⟨flds.toList⟩ := by
+         simp [emptyStructAssignable, Array.isEmpty, h2]
+       rw [e1, e2, h1, h2]
+       repeat' first
+         | exact Sim.of_stuck
+         | exact _hrec _ _ _ hw
+         | (split <;> rename_i hc <;> (try simp only [hc, ↓reduceIte])))
+
+private theorem veq_struct_ifaceDeclB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {dn : TypeId} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.interfaceDecl dn))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_struct_opaqueB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {on : TypeId} {ofe : String} {r r' : GoValue}
+    (_hls : renameFields π lfs = some lfs')
+    (_hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.opaque on ofe))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+theorem valueEq_sim_struct {π : Renaming} (hπ : π.Injective) {ty : Ty} {st : TypeId} {lfs lfs' : List (String × GoValue)} {r r' : GoValue}
+    (hls : renameFields π lfs = some lfs')
+    (hrec : ∀ (defs : List FieldDef) (rfs rfs' : List (String × GoValue)),
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs'))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.struct st ⟨lfs⟩) r) (valueEq ctx ty (.struct st ⟨lfs'⟩) r') := by
+  cases hres : ctx.types.resolve ctx.types.size ty with
+  | error e =>
+    rw [valueEq.eq_def ctx ty (.struct st ⟨lfs⟩) r, valueEq.eq_def ctx ty (.struct st ⟨lfs'⟩) r']
+    simp only [hres]
+    exact Sim.sameError
+  | ok body =>
+    cases body with
+    | plain t =>
+      cases t with
+      | bool => exact veq_struct_bool hπ hls hrec hres hr
+      | int ik => exact veq_struct_intT hπ hls hrec hres hr
+      | float fk => exact veq_struct_floatT hπ hls hrec hres hr
+      | string => exact veq_struct_stringT hπ hls hrec hres hr
+      | array an ae => exact veq_struct_arrayT hπ hls hrec hres hr
+      | slice se => exact veq_struct_sliceT hπ hls hrec hres hr
+      | map mk mv => exact veq_struct_mapT hπ hls hrec hres hr
+      | chan cd ce => exact veq_struct_chanT hπ hls hrec hres hr
+      | pointer pe => exact veq_struct_pointerT hπ hls hrec hres hr
+      | funcType fps frs fva => exact veq_struct_funcT hπ hls hrec hres hr
+      | interface iid => exact veq_struct_ifaceT hπ hls hrec hres hr
+      | defined di => exact veq_struct_definedT hπ hls hrec hres hr
+      | unsupported uf => exact veq_struct_unsupT hπ hls hrec hres hr
+      | sync sk => exact veq_struct_syncT hπ hls hrec hres hr
+    | struct sn sfs => exact veq_struct_structB hπ hls hrec hres hr
+    | interfaceDecl dn => exact veq_struct_ifaceDeclB hπ hls hrec hres hr
+    | «opaque» on ofe => exact veq_struct_opaqueB hπ hls hrec hres hr
+
+private theorem veq_iface_bool {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain .bool))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_intT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {ik : IntKind} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.int ik)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_floatT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {fk : FloatKind} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.float fk)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_stringT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain .string))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_arrayT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {an : Nat} {ae : Ty} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.array an ae)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_sliceT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {se : Ty} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.slice se)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_mapT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {mk mv : Ty} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.map mk mv)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_chanT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {cd : ChanDir} {ce : Ty} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.chan cd ce)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_pointerT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {pe : Ty} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.pointer pe)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_funcT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {fps frs : List Ty} {fva : Bool} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.funcType fps frs fva)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_ifaceT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {iid : TypeId} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.interface iid)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> first
+    | veq_close
+    | (rename_i dyn v w hw
+       by_cases hd : (d != dyn) = true
+       · simp only [hd, ↓reduceIte]
+         exact Sim.pure rfl
+       · simp only [hd]
+         cases hu : tyUncomparable ctx d with
+         | none => exact _hrec _ _ _ hw
+         | some b =>
+           cases b with
+           | true => exact Sim.sameError
+           | false => exact _hrec _ _ _ hw)
+
+private theorem veq_iface_definedT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {di : TypeIdx} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.defined di)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_unsupT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {uf : String} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.unsupported uf)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_syncT {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {sk : GoCore.SyncKind} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.plain (.sync sk)))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_structB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {sn : TypeId} {sfs : Array FieldDef} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.struct sn sfs))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_ifaceDeclB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {dn : TypeId} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.interfaceDecl dn))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+private theorem veq_iface_opaqueB {π : Renaming} (_hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {on : TypeId} {ofe : String} {r r' : GoValue}
+    (_hls : GoValue.rename π inner = some inner')
+    (_hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hres : ctx.types.resolve ctx.types.size ty = .ok (.opaque on ofe))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+  simp only [hres]
+  rename_cases r hr <;> (try simp only []) <;> veq_close
+
+theorem valueEq_sim_iface {π : Renaming} (hπ : π.Injective) {ty : Ty} {d : Ty} {inner inner' : GoValue} {r r' : GoValue}
+    (hls : GoValue.rename π inner = some inner')
+    (hrec : ∀ (t : Ty) (r r' : GoValue), GoValue.rename π r = some r' →
+      Sim Eq (valueEq ctx t inner r) (valueEq ctx t inner' r'))
+    (hr : GoValue.rename π r = some r') :
+    Sim Eq (valueEq ctx ty (.interface d inner) r) (valueEq ctx ty (.interface d inner') r') := by
+  cases hres : ctx.types.resolve ctx.types.size ty with
+  | error e =>
+    rw [valueEq.eq_def ctx ty (.interface d inner) r, valueEq.eq_def ctx ty (.interface d inner') r']
+    simp only [hres]
+    exact Sim.sameError
+  | ok body =>
+    cases body with
+    | plain t =>
+      cases t with
+      | bool => exact veq_iface_bool hπ hls hrec hres hr
+      | int ik => exact veq_iface_intT hπ hls hrec hres hr
+      | float fk => exact veq_iface_floatT hπ hls hrec hres hr
+      | string => exact veq_iface_stringT hπ hls hrec hres hr
+      | array an ae => exact veq_iface_arrayT hπ hls hrec hres hr
+      | slice se => exact veq_iface_sliceT hπ hls hrec hres hr
+      | map mk mv => exact veq_iface_mapT hπ hls hrec hres hr
+      | chan cd ce => exact veq_iface_chanT hπ hls hrec hres hr
+      | pointer pe => exact veq_iface_pointerT hπ hls hrec hres hr
+      | funcType fps frs fva => exact veq_iface_funcT hπ hls hrec hres hr
+      | interface iid => exact veq_iface_ifaceT hπ hls hrec hres hr
+      | defined di => exact veq_iface_definedT hπ hls hrec hres hr
+      | unsupported uf => exact veq_iface_unsupT hπ hls hrec hres hr
+      | sync sk => exact veq_iface_syncT hπ hls hrec hres hr
+    | struct sn sfs => exact veq_iface_structB hπ hls hrec hres hr
+    | interfaceDecl dn => exact veq_iface_ifaceDeclB hπ hls hrec hres hr
+    | «opaque» on ofe => exact veq_iface_opaqueB hπ hls hrec hres hr
+
+/-! ## The theorem -/
+
+/-- An internal refusal on the left: no clause applies. -/
+theorem Sim.of_internal {α α' : Type} {R : α → α' → Prop} {x' : Except Stop α'} {m : String} :
+    Sim R (.error (.internal m) : Except Stop α) x' :=
+  ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+
+theorem renameFields_nil_inv {π : Renaming} {l : List (String × GoValue)}
+    (h : renameFields π [] = some l) : l = [] := by
+  simp only [renameFields, Option.some.injEq] at h
+  exact h.symm
+
+theorem renameFields_cons_inv {π : Renaming} {n : String} {v : GoValue}
+    {fs l : List (String × GoValue)} (h : renameFields π ((n, v) :: fs) = some l) :
+    ∃ v' fs', l = (n, v') :: fs' ∧ GoValue.rename π v = some v' ∧ renameFields π fs = some fs' := by
+  simp only [renameFields] at h
+  cases h1 : GoValue.rename π v with
+  | none => rw [h1] at h; cases h
+  | some w' =>
+    cases h2 : renameFields π fs with
+    | none => rw [h1, h2] at h; cases h
+    | some ws' =>
+      rw [h1, h2] at h
+      cases h
+      exact ⟨w', ws', rfl, rfl, rfl⟩
+
+mutual
+
+/-- **Go's `==` commutes with an injective renaming**: on renamed operands it answers the same
+boolean, and its panic (an uncomparable dynamic type) is the same panic. -/
+theorem valueEq_sim {π : Renaming} (hπ : π.Injective) :
+    ∀ (l : GoValue) {ty : Ty} {r l' r' : GoValue}, GoValue.rename π l = some l' →
+      GoValue.rename π r = some r' → Sim Eq (valueEq ctx ty l r) (valueEq ctx ty l' r')
+  | .array ⟨ls⟩, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨ls', hls, rfl⟩ := hl
+    exact valueEq_sim_array hπ hls (fun _ _ _ h => valueEqList_sim hπ ls hls h) hr
+  | .struct st ⟨lfs⟩, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨lfs', hls, rfl⟩ := hl
+    exact valueEq_sim_struct hπ hls (fun _ _ _ h => valueEqFields_sim hπ lfs hls h) hr
+  | .interface d inner, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨inner', hls, rfl⟩ := hl
+    exact valueEq_sim_iface hπ hls (fun _ _ _ h => valueEq_sim hπ inner hls h) hr
+  | .unit, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.some.injEq] at hl
+    subst hl
+    exact valueEq_sim_unit hπ hr
+  | .bool b, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.some.injEq] at hl
+    subst hl
+    exact valueEq_sim_bool hπ hr
+  | .int n k, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.some.injEq] at hl
+    subst hl
+    exact valueEq_sim_int hπ hr
+  | .float bits k, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.some.injEq] at hl
+    subst hl
+    exact valueEq_sim_float hπ hr
+  | .string str, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.some.injEq] at hl
+    subst hl
+    exact valueEq_sim_string hπ hr
+  | .nil, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.some.injEq] at hl
+    subst hl
+    exact valueEq_sim_nil hπ hr
+  | .syncData p, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.some.injEq] at hl
+    subst hl
+    exact valueEq_sim_syncData hπ hr
+  | .addr l, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨loc', hloc, rfl⟩ := hl
+    exact valueEq_sim_addr hπ hloc hr
+  | .funcVal fid cs, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨cs', hcs, rfl⟩ := hl
+    exact valueEq_sim_funcVal hπ hcs hr
+  | .slice sl, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨b, hb, rfl⟩ := hl
+    exact valueEq_sim_slice hπ hb hr
+  | .map ⟨mb⟩, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨b, hb, rfl⟩ := hl
+    exact valueEq_sim_map hπ hb hr
+  | .chan ⟨cb⟩, ty, r, l', r', hl, hr => by
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hl
+    obtain ⟨b, hb, rfl⟩ := hl
+    exact valueEq_sim_chan hπ hb hr
+
+/-- Array elements, pairwise. -/
+theorem valueEqList_sim {π : Renaming} (hπ : π.Injective) :
+    ∀ (ls : List GoValue) {elem : Ty} {rs ls' rs' : List GoValue}, renameList π ls = some ls' →
+      renameList π rs = some rs' →
+      Sim Eq (valueEqList ctx elem ls rs) (valueEqList ctx elem ls' rs')
+  | [], elem, rs, ls', rs', hls, hrs => by
+    cases renameList_nil_inv hls
+    cases rs with
+    | nil => cases renameList_nil_inv hrs; exact Sim.rflEq
+    | cons r rs =>
+      obtain ⟨r', rs₂, rfl, -, -⟩ := renameList_cons_inv hrs
+      simp only [valueEqList]
+      exact Sim.of_internal
+  | l :: ls, elem, rs, ls', rs', hls, hrs => by
+    obtain ⟨l', ls₂, rfl, hl, hls₂⟩ := renameList_cons_inv hls
+    cases rs with
+    | nil =>
+      cases renameList_nil_inv hrs
+      simp only [valueEqList]
+      exact Sim.of_internal
+    | cons r rs =>
+      obtain ⟨r', rs₂, rfl, hr, hrs₂⟩ := renameList_cons_inv hrs
+      simp only [valueEqList]
+      refine Sim.bind (valueEq_sim hπ l hl hr) fun b b' hb _ => ?_
+      subst hb
+      split
+      · exact valueEqList_sim hπ ls hls₂ hrs₂
+      · exact Sim.rflEq
+
+/-- Struct fields, pairwise at their declared types. -/
+theorem valueEqFields_sim {π : Renaming} (hπ : π.Injective) :
+    ∀ (lfs : List (String × GoValue)) {defs : List FieldDef}
+      {rfs lfs' rfs' : List (String × GoValue)}, renameFields π lfs = some lfs' →
+      renameFields π rfs = some rfs' →
+      Sim Eq (valueEqFields ctx defs lfs rfs) (valueEqFields ctx defs lfs' rfs')
+  | [], defs, rfs, lfs', rfs', hls, hrs => by
+    cases renameFields_nil_inv hls
+    cases defs with
+    | nil =>
+      cases rfs with
+      | nil => cases renameFields_nil_inv hrs; exact Sim.rflEq
+      | cons p rfs =>
+        obtain ⟨rn, rv⟩ := p
+        obtain ⟨rv', rfs₂, rfl, -, -⟩ := renameFields_cons_inv hrs
+        simp only [valueEqFields]
+        exact Sim.of_internal
+    | cons d ds =>
+      simp only [valueEqFields]
+      exact Sim.of_internal
+  | (n, v) :: lfs, defs, rfs, lfs', rfs', hls, hrs => by
+    obtain ⟨v', lfs₂, rfl, hv, hls₂⟩ := renameFields_cons_inv hls
+    cases defs with
+    | nil =>
+      simp only [valueEqFields]
+      exact Sim.of_internal
+    | cons d ds =>
+      cases rfs with
+      | nil =>
+        cases renameFields_nil_inv hrs
+        simp only [valueEqFields]
+        exact Sim.of_internal
+      | cons p rfs =>
+        obtain ⟨rn, rv⟩ := p
+        obtain ⟨rv', rfs₂, rfl, hrv, hrs₂⟩ := renameFields_cons_inv hrs
+        simp only [valueEqFields]
+        by_cases c1 : (n != d.name) = true
+        · simp only [c1, ↓reduceIte]
+          exact Sim.of_stuck
+        · simp only [c1]
+          by_cases c2 : (rn != d.name) = true
+          · simp only [c2, ↓reduceIte]
+            exact Sim.of_stuck
+          · simp only [c2]
+            refine Sim.bind (valueEq_sim hπ v hv hrv) fun b b' hb _ => ?_
+            subst hb
+            split
+            · exact valueEqFields_sim hπ lfs hls₂ hrs₂
+            · exact Sim.rflEq
+
+end
+
+/-! ## The comparison operators -/
+
+theorem applyStrictOp_sim_eqCmp {π : Renaming} (hπ : π.Injective) {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {ty : Ty} {l r l' r' : GoValue}
+    (hl : GoValue.rename π l = some l') (hr : GoValue.rename π r = some r') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.eqCmp ty) [l, r])
+      (applyStrictOp ctx s' leafOf' (.eqCmp ty) [l', r']) := by
+  simp only [applyStrictOp]
+  refine Sim.bind (valueEq_sim hπ l hl hr) fun b b' hb _ => ?_
+  subst hb
+  exact Sim.pure ⟨rfl, rfl, rfl⟩
+
+theorem applyStrictOp_sim_neqCmp {π : Renaming} (hπ : π.Injective) {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {ty : Ty} {l r l' r' : GoValue}
+    (hl : GoValue.rename π l = some l') (hr : GoValue.rename π r = some r') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.neqCmp ty) [l, r])
+      (applyStrictOp ctx s' leafOf' (.neqCmp ty) [l', r']) := by
+  simp only [applyStrictOp]
+  refine Sim.bind (valueEq_sim hπ l hl hr) fun b b' hb _ => ?_
+  subst hb
+  exact Sim.pure ⟨rfl, rfl, rfl⟩
 
 end GoLean.GoCore.Machine
