@@ -110,10 +110,12 @@ commutation with a renaming of addresses — a partial injection between the liv
 stores that may differ in size (`Renaming`, `Store.Rel`; `GoLean/GoCore/Rename*.lean`). PROVED so
 far, in one direction with inversion lemmas for the other, for successes and for panics (the
 same text on both sides): loads, the normalizer, stores (`Mem.store`, `Mem.storeThrough`),
-allocation, element runs, pointer equality, and the seven targeted wide operators' value forms
+allocation, element runs, pointer equality, the seven targeted wide operators' value forms
 (`applyStmtOpValue_rename`, `applyStmtOpValue_rename_panic`; the choice stream and pick records
-equal on both sides). NOT proved: everything above those (the strict operators are next), and
-the refusal cases. Known places where a number IS used,
+equal on both sides), and EVERY strict operator (`applyStrictOp_sim`, one statement over the
+operator: Go's `==`, conversions, indexing, slicing, map lookup, type assertion and the rest).
+NOT proved: assignment targets, the sync and comma-ok operators, the wide operators' stores,
+frame entry, the step itself, and the refusal cases. Known places where a number IS used,
 which the statements exclude or will exclude by decision: a global's address (it is in the
 program text), the race detector's state (its shadow is sorted by address), the observation
 JSON and the seeded readout (they print or subtract address numbers), and the bounds checks

@@ -171,6 +171,7 @@ so far.
 
 | `GoLean/GoCore/RenamePanic.lean` | the panic clause (`PanicSim`: the left side's panic is the right side's, same text): `loadLoc_panicSim`, `Mem.load_panicSim`, `Mem.loadElems_panicSim`, `Mem.loadRun_panicSim`, `Mem.loadSlice_panicSim`, the plans' `applyStmtOpValue_planWith_panicSim`, and `applyStmtOpValue_rename_panic`. Stores, allocation and the normalizer never panic, so they have no clause |
 | `GoLean/GoCore/RenameThrough.lean` | pointer equality under an injective renaming (`Loc.canon_rename`, `Loc.canon_beq_rename`); the declared leaf type and the retag decision (`cellLeafTy_rename`, `cellRetag?_rename`); `Mem.storeThrough_rename` |
+| `GoLean/GoCore/RenameStrict.lean`, `RenameEq.lean`, `RenameStrictMore.lean`, `RenameConv.lean`, `RenameAssert.lean`, `RenameMap.lean`, `RenameArrayLit.lean`, `RenameStrictAll.lean` | **every strict operator**: `applyStrictOp_sim`, ONE statement quantified over the operator and proved by an exhaustive match — under `π.Injective`, `Store.Rel π s s'` and renamed operands, `Sim (StrictRel π s s') (applyStrictOp ctx s leafOf op vs) (applyStrictOp ctx s' leafOf' op vs')`: a success is a success with the value renamed and each side's store unchanged, a panic is the same panic (`Sim`, `StrictRel`). `leafOf` is arbitrary on each side (traces are not related); no premise about globals; no operator excluded (`bytesFromString` / `runesFromString` are refused by `applyStrictOp` itself and belong to `applyStrictOpPick`). Beneath it: Go's `==` (`valueEq_sim`), conversions (`convertValueToTy_sim`), type assertion with its panic text (`typeAssertPanicMessage_payload`), map lookup (`mapEntryIndex?_sim`), slicing, indexing, `len`/`cap`, literals, `min`/`max` |
 
 Not yet stated:
 
@@ -183,19 +184,17 @@ Not yet stated:
   each side separately;
 - the globals premise as a named predicate (first needed where a global's address is produced,
   in the step's evaluation of `Expr.global`, not in any operator so far);
-- `applyStrictOp` — IN PROGRESS on branch `core/symbolic-strict-1130` (`RenameStrict.lean`,
-  `RenameEq.lean`, `RenameStrictMore.lean`; both clauses per operator through the relation
-  `Sim`: successes related, panics equal; `leafOf` arbitrary on each side, the store unchanged
-  on each side). Proved, 40 operators: the twenty-two scalar ones (`applyStrictOp_sim_scalar`),
-  `addrOfDeref`, `fieldAddr`, `fieldGet`, `deref` (with its retag), `funcValOf`,
-  `defaultValueOf`, `toInterface`, `lengthOf`, `capacityOf`, `indexAddr`, `indexGet`,
-  `sliceExpr` (both forms), `nilLit`, `floatBits`, `structLit`, and Go's `==` on every type
-  (`valueEq_sim`, with `eqCmp` and `neqCmp`) — pointers compared by canonical location and
-  channels by base location, equality only. Still to do: `convert`, `mapGet`, `typeAssert`,
-  `arrayLit`, `minOf`, `maxOf`, `stringFromByteSlice`, `stringFromRuneSlice`; then ONE statement
-  quantified over the operator, by an exhaustive match (the customer's lifter has one rule for
-  every operator), naming `bytesFromString` / `runesFromString` as the two that `applyStrictOp`
-  refuses outright (they run through `applyStrictOpPick`);
-- the machine's own `applyStmtOp` (the value form followed by the store into the target, and
-  the untargeted operators), the resolution half of `enterFrame`, the map-iteration and
-  unsequenced helpers, and everything above the operators (levels 3 to 5 of §2).
+- NEXT, in the customer's order: `storeTarget` (with `resolveChain` and `mapAssignValue.plan`),
+  `applySyncOp`, `applyRhsOp`, the machine's own `applyStmtOp` (the value form followed by the
+  store into the target, and the untargeted operators), the resolution half of `enterFrame`,
+  the map-iteration and unsequenced helpers, `applyStrictOpPick`; each with one closing
+  statement over its operator; then everything above the operators (levels 3 to 5 of §2).
+
+Observations made while proving the strict operators (none is a dependence there):
+
+- channel `==` compares the raw base locations (the derived equality on `ChanValue`), where
+  pointer `==` compares canonical locations; both are equality only;
+- `dynamicTypeNameForMessage` renders a value that is neither `nil` nor an interface box with
+  `repr`, which would print an address into a type-assertion panic text. In `typeAssert` that arm
+  is unreachable (`typeAssertValue` refuses such an operand first). Its other callers have to be
+  checked where they are reached (`applyRhsOp`'s comma-ok assertion never builds the text).
