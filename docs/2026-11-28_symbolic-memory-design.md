@@ -212,3 +212,121 @@ Observations made while proving the strict operators (none is a dependence there
   renaming statement holds in it anyway;
 - `print` refuses every operand that holds an address (pointer, slice, map, channel, interface,
   func), by name, so a successful `print` is on operands that are their own image.
+
+## 7. Above the operators: environments, continuations, the step (PROPOSAL, 2026-11-30)
+
+[AGENT] lane `design/symbolic-step-1130`. A proposal for the owner; nothing in this section is
+built. Decisions 7 to 11 below are open.
+
+### 7.1 What is left, and for whom
+
+Two different consumers.
+
+**The customer (the rest of level 2).** Its layers call operators directly. The ones still
+missing all take or return a `LocalEnv`, and need nothing else renamed:
+
+- frame entry's commit: `enterFrame` / `enterFramePick` / `enterFramePickV` (`bindParams`,
+  `allocDecls`, `pinResultLocs`; the resolution half is done, `RenameDispatch.lean`);
+- `bindIterVars`;
+- the deliveries into assignment targets that resolve through the environment: `tryDeliver`
+  (a TRY head with a result target), `Once.Do`'s begin — the two exclusions of
+  `applySyncOp_sim`;
+- the unsequenced scheduler's helpers: `unseqAtom(s)`, `unseqCellLoc`, `unseqLoad`,
+  `unseqTargetPlan`, `unseqGuard`, `unseqStorePlan`.
+
+**GoLean's own headline (levels 3 and 4).** One `stepFn` step, then `Prefix`. This needs the
+action on frames, continuations and configurations, and the operator families the customer did
+not ask for: `applyChanOp`, `applySelect`, `applyAtomicOp`, and the panic machinery
+(`recoverResult`, `markNewestRecovered`, the repanic and preprint consults, `signalStep`, the
+delivery functions).
+
+### 7.2 Definitions proposed
+
+All in the style of §2: a PARTIAL function that answers exactly when every address that occurs
+is in the renaming.
+
+- `Scope.rename`, `LocalEnv.rename`: the locations renamed, the names and the scope structure
+  kept. `LocalEnv.lookup`, `declare` and `pushScope` commute with it by equations.
+- `Entry.rename` (a frame entry: the callee, the frame environment, the pinned result
+  locations); `PanicEntry.rename` (the payload renamed, the flags and the rewrite kept — the
+  relation the customer already uses on its side); `EvClause.rename`.
+- `Frame.rename` over the 35 frame constructors, `Cont.rename` element-wise, `Config.rename`.
+  The program text inside a frame is left as it is: it holds no address
+  (`Expr.locSup_eq_zero_all`; a global is an index, §3 A1).
+- `Renaming.extendRange π n n' k`: `π` extended by the `k` pairs `⟨n+i⟩ ↦ ⟨n'+i⟩`, with
+  `extend` its `k = 1` case and a composition law (`k` then `j` is `k + j`).
+- One outcome relation for anything that allocates, `Grows π s s' k π' s₁ s₁'`:
+  `π' = π.extendRange s.heap.size s'.heap.size k`, both heaps grew by exactly `k`, and
+  `Store.Rel π' s₁ s₁'`. `WideRel` and `StmtRel` are its `k ≤ 1` cases; they stay as stated,
+  with a bridging lemma each.
+
+### 7.3 Statements proposed
+
+- **Frame entry.** `enterFrame_sim`: `Sim` with the entries related under `π'` and
+  `Grows … k …`, where `k` is the callee's parameter count plus its result count for a `run`
+  entry and `0` for a re-dispatch. The same stream and picks for the two `Pick` forms.
+- **The other environment operators**, each in the same form at RENAMED environments; with
+  them the two exclusions of `applySyncOp_sim` go away.
+- **One step.** `stepFn_sim`: under `π.Injective`, `Store.Rel π s s'`,
+  `Config.rename π c = some c'` and the globals premise of decision 9,
+  when `stepFn ctx s c ch` answers `(c₁, s₁, ch₁, label)` the right side answers
+  `(c₁', s₁', ch₁, label')` with `Grows π s s' k π' s₁ s₁'`, `Config.rename π' c₁ = some c₁'`,
+  and the label's picks and output equal. A machine-level panic is a CONFIGURATION
+  (`.panicking`), so it is covered by the success clause; this is where the operators' panic
+  clauses get used. Proposed extra clause: `.deadlock` on the left is `.deadlock` on the right
+  (a blocked configuration is blocked on both sides) — the run level needs it to relate endings.
+- **Runs.** `Prefix` and `Finish` commute, by induction on the count, the renaming growing by
+  `extendRange` along the run.
+
+### 7.4 Decisions for the owner
+
+7. **Order.** (A) the customer's environment operators; (B) the step; (C) runs. Recommended as
+   listed: A is small (about the size of the targets landing) and is the only part anyone is
+   waiting for. B is the largest piece of the whole programme — every arm of `stepFn`, 35 frame
+   constructors, three operator families not yet touched. Whether to do B and C now, later or
+   not at all is the owner's call; they are GoLean's headline, not a customer need.
+8. **The shape of growth.** Determined (`extendRange` with the exact `k`) or existential
+   (`∃ π' ⊇ π`). Recommended: determined. The customer asked for «k fresh pairs in order», and
+   composing steps needs no search for a witness. Cost: each allocating lemma also states a
+   count.
+9. **The globals premise at the step** (decision 2 made concrete). FINDING: there is no
+   predicate in the repository saying the program text's global indices are below the globals
+   count; the bound is only the decoder's check, and the step's `gid < heap.size` test compares
+   against heaps of DIFFERENT sizes on the two sides. Two options.
+   (a) A premise on the configuration's head only: if `c` is evaluating `.global gid`, then
+   `π ⟨gid⟩ = some ⟨gid⟩`. It is the weakest premise that makes the step statement true and
+   costs nothing.
+   (b) `π` is the identity below `n`, plus a new syntactic predicate «every global index in the
+   configuration and in the program is below `n`», with a preservation theorem through every
+   step.
+   Recommended: (a) for the step. A run needs the premise at every configuration it passes;
+   (b) is the way to discharge that, and is proposed only if and when level 4 is taken. A
+   consumer with its own bound on the text can discharge (a) directly.
+10. **How the step statement lands.** Either with a named exclusion that shrinks over landings
+    (as `SyncOp.frameFree` did), or per-arm lemmas land as they are proved and the closing
+    statement over `Config` lands once, with no exclusion. Recommended: the second. A step
+    theorem with excluded arms is not the headline, and the per-arm lemmas are true statements
+    on their own.
+11. **Traces and labels.** Picks and output equal; the access trace NOT related, as in every
+    statement so far. Consequence, accepted under decision 3: level 5 (the pool and the race
+    detector) cannot be reached from these statements without going back to relate traces.
+    Recommended: keep it so. If level 5 is ever wanted, relating traces is its first step and a
+    large one.
+
+Decision 6 stands: nothing is frozen in the contract until the customer has used the statements.
+
+### 7.5 Risks seen in the reading
+
+- **`==` on panic payloads.** `preprintCollide` and `repanicEqualNext` compare payloads with
+  `GoValue.eqb` (the `BEq` instance). It is equality only, so it should commute with an
+  injective renaming, but only its soundness is proved today (`GoValue.eqb_sound`); a
+  commutation lemma is new work, of the kind `valueEq_sim` was.
+- **What stays outside every statement:** refusals and fatal throws. An uncaught panic whose
+  payload is a pointer ends in a refusal that prints the address; that is a refusal, so it is
+  not claimed.
+- **The `go` statement and the blocked configurations** are in `stepFn`'s text but their
+  meaning is the pool's. They get checked when reached; if an arm cannot be stated below the
+  pool it is named here, not assumed.
+- If any arm turns out to need the renaming to preserve order, or a number, that is a
+  dependence §3 missed and is recorded as a finding (§5's rule).
+
