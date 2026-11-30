@@ -169,16 +169,25 @@ so far.
 | `GoLean/GoCore/RenameBuild.lean` | a value with no location in it is its own image (`GoValue.rename_of_locSup_zero`); related loops end related (`forIn_list_rel`); `buildAppendBackingValue_rename` |
 | `GoLean/GoCore/RenameWide.lean` | the seven targeted wide operators: `applyStmtOpValueCore_planWith_rename`, `applyStmtOpValue_planWith_rename` (at any target check), `applyStmtOpValue_rename`; the outcome relation `WideRel` — the value renamed and the stores related under `π`, or under `π` extended by the two stores' next addresses; the residual choice stream and the pick records EQUAL, and which renaming it is determined by whether the heaps grew; the right-to-left corollaries `Store.alloc_rename_inv`, `applyStmtOpValue_rename_inv` |
 
+| `GoLean/GoCore/RenamePanic.lean` | the panic clause (`PanicSim`: the left side's panic is the right side's, same text): `loadLoc_panicSim`, `Mem.load_panicSim`, `Mem.loadElems_panicSim`, `Mem.loadRun_panicSim`, `Mem.loadSlice_panicSim`, the plans' `applyStmtOpValue_planWith_panicSim`, and `applyStmtOpValue_rename_panic`. Stores, allocation and the normalizer never panic, so they have no clause |
+| `GoLean/GoCore/RenameThrough.lean` | pointer equality under an injective renaming (`Loc.canon_rename`, `Loc.canon_beq_rename`); the declared leaf type and the retag decision (`cellLeafTy_rename`, `cellRetag?_rename`); `Mem.storeThrough_rename` |
+
 Not yet stated:
 
-- the refusal and panic clauses of §2 (same constructor, same panic text);
+- the refusal clause of §2 (same constructor) — the customer does not need it (its session's
+  comment of 2026-11-30, relayed), so it is deferred, not planned next;
 - the access trace as a renamed object (`Mem.store_rename` gives the right side's trace
   explicitly; the other statements leave it existential);
 - the left frame as part of these statements (cells outside the renaming untouched, a dead cell
   stays dead) — the existing frame laws (`storeLoc_frame`, `applyStmtOpValue_frame`) say it of
   each side separately;
-- `Mem.storeThrough`'s retagging, pointer equality under an injective renaming, the globals
-  premise as a named predicate;
-- the machine's own `applyStmtOp` (the value form followed by the store into the target),
-  `applyStrictOp`, the resolution half of `enterFrame`, the map-iteration and unsequenced
-  helpers, and everything above the operators (levels 3 to 5 of §2).
+- the globals premise as a named predicate (first needed where a global's address is produced,
+  in the step's evaluation of `Expr.global`, not in any operator so far);
+- `applyStrictOp` — NEXT, and the largest piece: about forty-five operators, among them Go's
+  `==` on every type (`valueEq`), conversions, map lookup, type assertion and slicing. The plan
+  is one relation covering success and panic together with a sequencing rule (the shape
+  `PanicSim.bind` already has), the scalar helpers first (an operand that is a scalar is its own
+  image), then the operators that carry locations;
+- the machine's own `applyStmtOp` (the value form followed by the store into the target, and
+  the untargeted operators), the resolution half of `enterFrame`, the map-iteration and
+  unsequenced helpers, and everything above the operators (levels 3 to 5 of §2).

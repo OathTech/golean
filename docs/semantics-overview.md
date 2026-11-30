@@ -108,10 +108,12 @@ apply position (`retV_stmtOpK_apply_value` and its twins).
 machine's behaviour does not depend on which number an address is, stated level by level as
 commutation with a renaming of addresses — a partial injection between the live cells of two
 stores that may differ in size (`Renaming`, `Store.Rel`; `GoLean/GoCore/Rename*.lean`). PROVED so
-far, for successes only and in one direction with inversion lemmas for the other: loads, the
-normalizer, stores, allocation, element runs and the seven targeted wide operators' value forms
-(`applyStmtOpValue_rename`, the choice stream and pick records equal on both sides). NOT proved:
-everything above those, and the panic and refusal cases. Known places where a number IS used,
+far, in one direction with inversion lemmas for the other, for successes and for panics (the
+same text on both sides): loads, the normalizer, stores (`Mem.store`, `Mem.storeThrough`),
+allocation, element runs, pointer equality, and the seven targeted wide operators' value forms
+(`applyStmtOpValue_rename`, `applyStmtOpValue_rename_panic`; the choice stream and pick records
+equal on both sides). NOT proved: everything above those (the strict operators are next), and
+the refusal cases. Known places where a number IS used,
 which the statements exclude or will exclude by decision: a global's address (it is in the
 program text), the race detector's state (its shadow is sorted by address), the observation
 JSON and the seeded readout (they print or subtract address numbers), and the bounds checks
