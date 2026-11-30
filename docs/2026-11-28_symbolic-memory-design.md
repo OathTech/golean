@@ -227,6 +227,9 @@ themselves, and at a frame entry their upper store grows by fewer cells than the
 both-sides-grow-by-k statement is not one they can apply. So nothing in §7 has a waiting
 consumer; all of it is GoLean's own step and run theorems.
 
+**PAUSED 2026-11-30 ([USER]):** no more of §7 is built until the customer has reported what it
+consumed and what it needs. Decisions 9 to 11 stay open and need answers only if the step is taken up.
+
 ### 7.1 What is left, and for whom
 
 Two different consumers.

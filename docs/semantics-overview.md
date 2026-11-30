@@ -118,8 +118,9 @@ Also proved: assignment targets (`storeTarget_sim`), the comma-ok sources (`appl
 the sync operators at a fixed environment and continuation (`applySyncOp_sim`); every wide
 statement operator with its target (`applyStmtOp_sim`), call resolution (`dynamicDispatch?_sim`),
 the reads of a map `range` (`mapIterCandidates_sim`) and the strict apply with the choice stream
-(`applyStrictOpPick_sim`). NOT proved: anything that renames an environment or a continuation —
-frame building, the step itself — and the refusal and fatal cases. Known places where a number IS used,
+(`applyStrictOpPick_sim`), and frame entry (`enterFrame_sim`, over renamed environments). NOT
+proved, and paused 2026-11-30 with a written proposal (the design note's §7): the step itself and
+what it needs — continuations, channels, select, atomics — and the refusal and fatal cases. Known places where a number IS used,
 which the statements exclude or will exclude by decision: a global's address (it is in the
 program text), the race detector's state (its shadow is sorted by address), the observation
 JSON and the seeded readout (they print or subtract address numbers), and the bounds checks
