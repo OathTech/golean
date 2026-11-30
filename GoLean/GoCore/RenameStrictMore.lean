@@ -322,4 +322,136 @@ theorem applyStrictOp_sim_stringFromRuneSlice {π : Renaming} {s s' : Store}
   · subst hbs
     exact Sim.pure ⟨rfl, rfl, rfl⟩
 
+/-! ## `min` and `max` -/
+
+/-- Related loops whose left body never panics, both clauses. -/
+theorem forIn_list_sim {α α' β β' : Type} {Q : α → α' → Prop} {R : β → β' → Prop}
+    {f : α → β → Except Stop (ForInStep β)} {f' : α' → β' → Except Stop (ForInStep β')}
+    (hstep : ∀ a a' b b' r, Q a a' → R b b' → f a b = .ok r →
+      ∃ r', f' a' b' = .ok r' ∧ Rename.StepRel R r r')
+    (hnp : ∀ a b, NoPanic (f a b)) {l : List α} {l' : List α'} (hl : Rename.Forall2 Q l l')
+    {b : β} {b' : β'} (hb : R b b') : Sim R (forIn l b f) (forIn l' b' f') :=
+  ⟨fun _ hr => forIn_list_rel hstep hl hb hr, PanicSim.of_noPanic (forIn_noPanic hnp _ _)⟩
+
+theorem anyFloatOperand_rename {π : Renaming} :
+    ∀ {vs vs' : List GoValue}, renameList π vs = some vs' →
+      anyFloatOperand vs' = anyFloatOperand vs
+  | [], _, h => by cases renameList_nil_inv h; rfl
+  | v :: vs, _, h => by
+    obtain ⟨v', vs₂, rfl, hv, hvs⟩ := renameList_cons_inv h
+    have ih := anyFloatOperand_rename hvs
+    unfold anyFloatOperand at ih ⊢
+    rename_cases v hv <;> simp only [List.any_cons, ih]
+
+/-- The float `min`/`max` step on renamed operands: floats only, so the same float. -/
+theorem floatMinMax_ok_rename {π : Renaming} {isMin : Bool} {l r l' r' x : GoValue}
+    (hl : GoValue.rename π l = some l') (hr : GoValue.rename π r = some r')
+    (h : floatMinMax isMin l r = .ok x) :
+    floatMinMax isMin l' r' = .ok x ∧ GoValue.rename π x = some x := by
+  rename_cases l hl <;> rename_cases r hr <;> simp only [floatMinMax, stuck_def] at h ⊢ <;>
+    first
+      | (cases h; done)
+      | (split at h
+         · cases h; exact ⟨by simp only [*, ↓reduceIte]; rfl, rfl⟩
+         · cases h)
+
+theorem floatMinMax_noPanic (isMin : Bool) (l r : GoValue) : NoPanic (floatMinMax isMin l r) := by
+  unfold floatMinMax
+  repeat' first
+    | exact NoPanic.pure _
+    | exact NoPanic.stuck _
+    | split
+
+/-- `<` on renamed operands: scalars only, so the same answer. -/
+theorem valueLess_ok_rename {π : Renaming} {l r l' r' : GoValue} {b : Bool}
+    (hl : GoValue.rename π l = some l') (hr : GoValue.rename π r = some r')
+    (h : valueLess l r = .ok b) : valueLess l' r' = .ok b := by
+  rename_cases l hl <;> rename_cases r hr <;>
+    simp only [valueLess, floatCompareResult, stuck_def] at h ⊢ <;>
+    first
+      | exact h
+      | (cases h; done)
+
+theorem valueLess_noPanic (l r : GoValue) : NoPanic (valueLess l r) := by
+  unfold valueLess
+  repeat' first
+    | exact NoPanic.pure _
+    | exact NoPanic.stuck _
+    | (unfold floatCompareResult)
+    | split
+
+theorem applyStrictOp_sim_minOf {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {v : GoValue} {vs vs₀ : List GoValue}
+    (hvs : renameList π (v :: vs) = some vs₀) :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf .minOf (v :: vs))
+      (applyStrictOp ctx s' leafOf' .minOf vs₀) := by
+  have hany := anyFloatOperand_rename hvs
+  obtain ⟨v', vs', rfl, hv, hvs'⟩ := renameList_cons_inv hvs
+  simp only [applyStrictOp, hany]
+  split
+  · refine Sim.bind (forIn_list_sim (Q := fun a a' => GoValue.rename π a = some a')
+      (R := fun b b' => GoValue.rename π b = some b') ?_ ?_ (renameList_forall2 hvs') hv)
+      fun b b' hb _ => Sim.pure ⟨hb, rfl, rfl⟩
+    · intro a a' b b' r ha hb hrun
+      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hrun
+      obtain ⟨x, hx, rfl⟩ := hrun
+      obtain ⟨hx', hself⟩ := floatMinMax_ok_rename hb ha hx
+      exact ⟨.yield x, by simp only [hx', bind, Except.bind]; rfl, hself⟩
+    · intro a b
+      exact NoPanic.bind (floatMinMax_noPanic _ _ _) fun _ => NoPanic.pure _
+  · refine Sim.bind (forIn_list_sim (Q := fun a a' => GoValue.rename π a = some a')
+      (R := fun b b' => GoValue.rename π b = some b') ?_ ?_ (renameList_forall2 hvs') hv)
+      fun b b' hb _ => Sim.pure ⟨hb, rfl, rfl⟩
+    · intro a a' b b' r ha hb hrun
+      simp only [bind_eq_ok] at hrun
+      obtain ⟨c, hc, hrun⟩ := hrun
+      have hc' := valueLess_ok_rename ha hb hc
+      cases c
+      · simp only [Bool.false_eq_true, ↓reduceIte, pure_eq_ok, Except.ok.injEq] at hrun
+        subst hrun
+        exact ⟨.yield b', by simp only [hc', bind, Except.bind]; rfl, hb⟩
+      · simp only [↓reduceIte, pure_eq_ok, Except.ok.injEq] at hrun
+        subst hrun
+        exact ⟨.yield a', by simp only [hc', bind, Except.bind]; rfl, ha⟩
+    · intro a b
+      refine NoPanic.bind (valueLess_noPanic _ _) fun c => ?_
+      split <;> exact NoPanic.pure _
+
+theorem applyStrictOp_sim_maxOf {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {v : GoValue} {vs vs₀ : List GoValue}
+    (hvs : renameList π (v :: vs) = some vs₀) :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf .maxOf (v :: vs))
+      (applyStrictOp ctx s' leafOf' .maxOf vs₀) := by
+  have hany := anyFloatOperand_rename hvs
+  obtain ⟨v', vs', rfl, hv, hvs'⟩ := renameList_cons_inv hvs
+  simp only [applyStrictOp, hany]
+  split
+  · refine Sim.bind (forIn_list_sim (Q := fun a a' => GoValue.rename π a = some a')
+      (R := fun b b' => GoValue.rename π b = some b') ?_ ?_ (renameList_forall2 hvs') hv)
+      fun b b' hb _ => Sim.pure ⟨hb, rfl, rfl⟩
+    · intro a a' b b' r ha hb hrun
+      simp only [bind_eq_ok, pure_eq_ok, Except.ok.injEq] at hrun
+      obtain ⟨x, hx, rfl⟩ := hrun
+      obtain ⟨hx', hself⟩ := floatMinMax_ok_rename hb ha hx
+      exact ⟨.yield x, by simp only [hx', bind, Except.bind]; rfl, hself⟩
+    · intro a b
+      exact NoPanic.bind (floatMinMax_noPanic _ _ _) fun _ => NoPanic.pure _
+  · refine Sim.bind (forIn_list_sim (Q := fun a a' => GoValue.rename π a = some a')
+      (R := fun b b' => GoValue.rename π b = some b') ?_ ?_ (renameList_forall2 hvs') hv)
+      fun b b' hb _ => Sim.pure ⟨hb, rfl, rfl⟩
+    · intro a a' b b' r ha hb hrun
+      simp only [bind_eq_ok] at hrun
+      obtain ⟨c, hc, hrun⟩ := hrun
+      have hc' := valueLess_ok_rename hb ha hc
+      cases c
+      · simp only [Bool.false_eq_true, ↓reduceIte, pure_eq_ok, Except.ok.injEq] at hrun
+        subst hrun
+        exact ⟨.yield b', by simp only [hc', bind, Except.bind]; rfl, hb⟩
+      · simp only [↓reduceIte, pure_eq_ok, Except.ok.injEq] at hrun
+        subst hrun
+        exact ⟨.yield a', by simp only [hc', bind, Except.bind]; rfl, ha⟩
+    · intro a b
+      refine NoPanic.bind (valueLess_noPanic _ _) fun c => ?_
+      split <;> exact NoPanic.pure _
+
 end GoLean.GoCore.Machine
