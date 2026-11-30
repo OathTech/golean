@@ -692,4 +692,90 @@ theorem applyStrictOp_sim_capacityOf {π : Renaming} {s s' : Store} (h : Store.R
         exact Sim.pure ⟨rfl, rfl, rfl⟩
     | _ => exact Sim.of_unsupported
 
+/-! ## Indexing -/
+
+/-- The same computation on both sides, when it never succeeds: its panics are its own. -/
+theorem Sim.of_not_ok {α α' : Type} {R : α → α' → Prop} {x : Except Stop α}
+    {x' : Except Stop α'} (hx : ∀ a, x ≠ .ok a) (hp : PanicSim x x') : Sim R x x' :=
+  ⟨fun a ha => absurd ha (hx a), hp⟩
+
+theorem indexOutOfRangePanic_sim {α α' : Type} {R : α → α' → Prop} (i : Int) (n : Nat) :
+    Sim R (indexOutOfRangePanic i n : Except Stop α) (indexOutOfRangePanic i n) := by
+  unfold indexOutOfRangePanic
+  split <;> exact ⟨fun _ h => (by cases h), fun _ h => (by cases h; rfl)⟩
+
+/-- The element location of a slice index: the backing's renamed location at the same offset;
+an index out of range is the same panic. -/
+theorem sliceIndexLoc_sim {π : Renaming} {sl sl' : SliceValue}
+    (hsr : SliceValue.Renamed π sl sl') (i : Int) :
+    Sim (fun l l' => Loc.rename π l = some l') (sliceIndexLoc sl i) (sliceIndexLoc sl' i) := by
+  have hval := validateSlice_renamed hsr
+  obtain ⟨hb, ho, hl, hc⟩ := hsr
+  unfold sliceIndexLoc
+  rw [hval, hl, ho]
+  refine Sim.bindSame fun _ _ => ?_
+  refine Sim.bindSame fun k _ => ?_
+  split
+  · cases hsb : sl.base with
+    | none => exact Sim.of_stuck
+    | some b =>
+      rw [hsb] at hb
+      simp only [renameOptLoc, Option.map_eq_some_iff] at hb
+      obtain ⟨b', hb', hb''⟩ := hb
+      rw [← hb'']
+      exact Sim.pure (by simp only [Loc.rename, hb', Option.map_some])
+  · exact indexOutOfRangePanic_sim _ _
+
+/-- An integer operand, both clauses. -/
+theorem valueAsInt_sim {π : Renaming} {v v' : GoValue} (hv : GoValue.rename π v = some v') :
+    Sim Eq (valueAsInt v) (valueAsInt v') :=
+  ⟨valueAsInt_ok_rename hv, PanicSim.of_noPanic (valueAsInt_noPanic v)⟩
+
+/-- The element location an index expression addresses. -/
+theorem indexTargetLoc_sim {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {b b' i i' : GoValue} (hb : GoValue.rename π b = some b')
+    (hi : GoValue.rename π i = some i') :
+    Sim (fun l l' => Loc.rename π l = some l') (indexTargetLoc ctx s b i)
+      (indexTargetLoc ctx s' b' i') := by
+  unfold indexTargetLoc
+  refine Sim.bind (valueAsInt_sim hi) fun n n' hn _ => ?_
+  subst hn
+  cases b with
+  | slice sl =>
+    obtain ⟨sl', hsl', hsr⟩ := SliceValue.renamed_of_rename hb
+    cases hsl'
+    exact sliceIndexLoc_sim hsr n
+  | nil =>
+    simp only [GoValue.rename, Option.some.injEq] at hb
+    subst hb
+    exact ⟨fun _ hx => (by cases hx), PanicSim.rfl⟩
+  | addr l =>
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hb
+    obtain ⟨l', hl, rfl⟩ := hb
+    refine Sim.bind (loadLoc_sim h hl) fun x x' hx _ => ?_
+    cases x with
+    | array values =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hx
+      obtain ⟨vs', hvs, rfl⟩ := hx
+      have hlen : vs'.toArray.size = values.size := by simpa using renameList_length hvs
+      have hidx : arrayIndexNat vs'.toArray n = arrayIndexNat values n := by
+        simp only [arrayIndexNat, hlen]
+      simp only [hidx]
+      exact Sim.bindSame fun _ _ => Sim.pure (by simp only [Loc.rename, hl, Option.map_some])
+    | slice sl =>
+      obtain ⟨sl', hsl', hsr⟩ := SliceValue.renamed_of_rename hx
+      cases hsl'
+      exact sliceIndexLoc_sim hsr n
+    | _ => exact Sim.of_stuck
+  | _ => exact Sim.of_stuck
+
+theorem applyStrictOp_sim_indexAddr {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {leafOf leafOf' : Loc → Loc} {b b' i i' : GoValue} (hb : GoValue.rename π b = some b')
+    (hi : GoValue.rename π i = some i') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf .indexAddr [b, i])
+      (applyStrictOp ctx s' leafOf' .indexAddr [b', i']) := by
+  simp only [applyStrictOp]
+  exact Sim.bind (indexTargetLoc_sim h hb hi) fun l l' hl _ =>
+    Sim.pure ⟨by simp only [GoValue.rename, hl, Option.map_some], rfl, rfl⟩
+
 end GoLean.GoCore.Machine
