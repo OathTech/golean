@@ -43,6 +43,7 @@ import GoLean.GoCore.RenameEq
 import GoLean.GoCore.RenameStrictMore
 import GoLean.GoCore.RenameConv
 import GoLean.GoCore.RenameAssert
+import GoLean.GoCore.RenameMap
 -- The relation-free single-goroutine bridge and projections, re-homed/restored 2026-10-21 (fix
 -- round F1 of the retirement; pending the owner's ruling): `PoolFacts` (ex-MultiSound/PoolTrace/
 -- ProgramTrace) and `PoolProjection` under its own name.
