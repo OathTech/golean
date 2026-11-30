@@ -143,6 +143,32 @@ theorem Mem.storeElems_rename {π : Renaming} (hπ : π.Injective) {base base' :
             rw [h2']
             rfl
 
+/-- A run of element stores keeps the heap's size. -/
+theorem Mem.storeElems_size {base : Loc} :
+    ∀ (vs : List GoValue) {s s₁ : Store} (start : Nat) {tr : AccessTrace},
+      Mem.storeElems ctx s base start vs = .ok (s₁, tr) → s₁.heap.size = s.heap.size
+  | [], s, s₁, start, tr, h => by
+    simp only [Mem.storeElems, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    rw [← h.1]
+  | v :: vs, s, s₁, start, tr, h => by
+    simp only [Mem.storeElems, bind_eq_ok] at h
+    obtain ⟨⟨s₂, t⟩, h1, ⟨s₃, ts⟩, h2, h3⟩ := h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h3
+    rw [← h3.1, Mem.storeElems_size vs (start + 1) h2]
+    exact Mem.store_shape h1
+
+/-- A run written into a slice's backing keeps the heap's size. -/
+theorem Mem.storeRun_size {s s₁ : Store} {sl : SliceValue} {start : Nat} {vs : List GoValue}
+    {tr : AccessTrace} (h : Mem.storeRun ctx s sl start vs = .ok (s₁, tr)) :
+    s₁.heap.size = s.heap.size := by
+  unfold Mem.storeRun at h
+  split at h
+  · exact Mem.storeElems_size vs _ h
+  · split at h
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]
+    · cases h
+
 /-- `copy`'s source run. -/
 theorem Mem.loadRun_rename {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
     {sl sl' : SliceValue} (hsl : SliceValue.Renamed π sl sl') {count : Nat}

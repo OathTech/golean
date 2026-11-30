@@ -1,10 +1,10 @@
-# "Memory is symbolic": design note
+# Memory is symbolic: design note
 
 2026-11-28, [AGENT] lane `design/symbolic-memory-1128`. Written as a proposal for the owner.
 **Decided 2026-11-28 ([USER]): the six recommendations of §4 are agreed as written** — the
 partial injection with closure as the premise; the identity on globals; stop below the pool for
 now; refusals by constructor with free text; the readout as an exclusion; nothing frozen in the
-contract until the customer has used the first statements once. Nothing here is built yet.
+contract until the customer has used the first statements once. What is built is §6.
 
 The direction is the [USER]'s (2026-11-27, restated 2026-11-28): the semantics should not let a
 program's behaviour depend on WHICH address a cell happened to get, and that should be a theorem.
@@ -167,7 +167,7 @@ so far.
 | `GoLean/GoCore/RenameStore.lean` | writes and allocation: `writeAt_rename`, `storeLoc_rename`, `Mem.store_rename` (the same renaming before and after), `Store.alloc_rename` (the renaming extended by the two fresh addresses) |
 | `GoLean/GoCore/RenameRun.lean` | element runs and slices: `Mem.loadElems_rename`, `Mem.storeElems_rename`, `Mem.loadRun_rename`, `Mem.storeRun_rename`, `Mem.loadSlice_rename`; `SliceValue.Renamed` |
 | `GoLean/GoCore/RenameBuild.lean` | a value with no location in it is its own image (`GoValue.rename_of_locSup_zero`); related loops end related (`forIn_list_rel`); `buildAppendBackingValue_rename` |
-| `GoLean/GoCore/RenameWide.lean` | the seven targeted wide operators: `applyStmtOpValueCore_planWith_rename`, `applyStmtOpValue_planWith_rename` (at any target check), `applyStmtOpValue_rename`; the outcome relation `WideRel` — the value renamed and the stores related under `π`, or under `π` extended by the two stores' next addresses; the residual choice stream and the pick records EQUAL |
+| `GoLean/GoCore/RenameWide.lean` | the seven targeted wide operators: `applyStmtOpValueCore_planWith_rename`, `applyStmtOpValue_planWith_rename` (at any target check), `applyStmtOpValue_rename`; the outcome relation `WideRel` — the value renamed and the stores related under `π`, or under `π` extended by the two stores' next addresses; the residual choice stream and the pick records EQUAL, and which renaming it is determined by whether the heaps grew; the right-to-left corollaries `Store.alloc_rename_inv`, `applyStmtOpValue_rename_inv` |
 
 Not yet stated:
 

@@ -92,6 +92,9 @@ A few dated files are still the **plan of record or a live design**:
 - `2026-10-12_gate-cull-plan.md`: the gate's current shape and its follow-ups.
 - `2026-10-03_offer-to-logic-team.md`: the last re-pin offer to the logic repository, whose §4
   lists the stated limits.
+- `2026-11-28_symbolic-memory-design.md`: the live design of the address-renaming theorems
+  (`GoLean/GoCore/Rename*.lean`): the statement, the inventory of where an address number is
+  used, the decisions, and what is and is not yet proved.
 
 Two designs that sat in that list shipped and are records now: the seeded-heap design
 (`2026-10-09_seeded-heap-design.md`; the `--seed` mode of `native-json-run` and `choice-trace`,

@@ -21,6 +21,21 @@ open GoLean
 
 variable {ctx : ProgramCtx}
 
+/-- A non-trivial instance of `Store.Rel`, so the relation is seen to be inhabited beyond the
+empty renaming: a store with a dead cell at address 0 and an integer at address 1, and the
+compact store holding that integer at address 0, related by `1 ↦ 0`. -/
+example :
+    Store.Rel (fun a => if a = ⟨1⟩ then some ⟨0⟩ else none)
+      { heap := #[.dead, .value .int (.int 7 .int)] } { heap := #[.value .int (.int 7 .int)] } := by
+  intro a a' h
+  dsimp only at h
+  split at h
+  · rename_i ha
+    cases h
+    subst ha
+    exact ⟨_, _, rfl, rfl, rfl⟩
+  · cases h
+
 /-! ## Lists and fields -/
 
 theorem renameList_getElem? {π : Renaming} :

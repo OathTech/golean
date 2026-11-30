@@ -7,9 +7,10 @@ import GoLean.GoCore.RenameNorm
 (`docs/2026-11-28_symbolic-memory-design.md`): the in-place leaf write `writeAt`, `storeLoc`,
 `Mem.store`, and the allocating `Store.alloc`. One direction, as in `RenameMem.lean`.
 
-A store allocates nothing: the renaming is the SAME before and after, the related stores stay
-related, and every cell outside the renaming is untouched on the left (so a dead cell stays
-dead). An allocation extends the renaming by the two fresh addresses.
+A store allocates nothing: the renaming is the SAME before and after and the related stores stay
+related. An allocation extends the renaming by the two fresh addresses. That a store leaves
+every other root cell as it was — so a dead cell stays dead — is NOT restated here: it is the
+existing per-side frame law (`storeLoc_frame`, `WideValueFacts.lean`).
 -/
 
 namespace GoLean.GoCore.Machine

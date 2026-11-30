@@ -92,19 +92,19 @@ theorem buildDefaultArrayValue_rename (π : Renaming) {len : Nat} {elem : Ty} {r
 /-! ## Related loops -/
 
 /-- Two lists related position by position. -/
-inductive Forall2 {α α' : Type} (Q : α → α' → Prop) : List α → List α' → Prop
-  | nil : Forall2 Q [] []
+inductive Rename.Forall2 {α α' : Type} (Q : α → α' → Prop) : List α → List α' → Prop
+  | nil : Rename.Forall2 Q [] []
   | cons {a : α} {b : α'} {l₁ : List α} {l₂ : List α'} :
-      Q a b → Forall2 Q l₁ l₂ → Forall2 Q (a :: l₁) (b :: l₂)
+      Q a b → Rename.Forall2 Q l₁ l₂ → Rename.Forall2 Q (a :: l₁) (b :: l₂)
 
-theorem Forall2.append {α α' : Type} {Q : α → α' → Prop} :
+theorem Rename.Forall2.append {α α' : Type} {Q : α → α' → Prop} :
     ∀ {l₁ : List α} {l₁' : List α'} {l₂ : List α} {l₂' : List α'},
-      Forall2 Q l₁ l₁' → Forall2 Q l₂ l₂' → Forall2 Q (l₁ ++ l₂) (l₁' ++ l₂')
+      Rename.Forall2 Q l₁ l₁' → Rename.Forall2 Q l₂ l₂' → Rename.Forall2 Q (l₁ ++ l₂) (l₁' ++ l₂')
   | _, _, _, _, .nil, h₂ => h₂
-  | _, _, _, _, .cons hq h₁, h₂ => .cons hq (Forall2.append h₁ h₂)
+  | _, _, _, _, .cons hq h₁, h₂ => .cons hq (Rename.Forall2.append h₁ h₂)
 
 /-- Two loop steps that both continue, or both stop, at related states. -/
-def StepRel {β β' : Type} (R : β → β' → Prop) : ForInStep β → ForInStep β' → Prop
+def Rename.StepRel {β β' : Type} (R : β → β' → Prop) : ForInStep β → ForInStep β' → Prop
   | .yield b, .yield b' => R b b'
   | .done b, .done b' => R b b'
   | _, _ => False
@@ -114,8 +114,8 @@ relation: when the left loop finishes, the right one does, at a related state. -
 theorem forIn_list_rel {α α' β β' : Type} {Q : α → α' → Prop} {R : β → β' → Prop}
     {f : α → β → Except Stop (ForInStep β)} {f' : α' → β' → Except Stop (ForInStep β')}
     (hstep : ∀ a a' b b' r, Q a a' → R b b' → f a b = .ok r →
-      ∃ r', f' a' b' = .ok r' ∧ StepRel R r r') :
-    ∀ {l : List α} {l' : List α'}, Forall2 Q l l' → ∀ {b : β} {b' : β'} {bf : β},
+      ∃ r', f' a' b' = .ok r' ∧ Rename.StepRel R r r') :
+    ∀ {l : List α} {l' : List α'}, Rename.Forall2 Q l l' → ∀ {b : β} {b' : β'} {bf : β},
       R b b' → forIn l b f = .ok bf → ∃ bf', forIn l' b' f' = .ok bf' ∧ R bf bf'
   | [], _, .nil, b, b', bf, hb, hrun => by
     simp only [List.forIn_nil, pure, Except.pure, Except.ok.injEq] at hrun
@@ -140,9 +140,9 @@ theorem forIn_list_rel {α α' β β' : Type} {Q : α → α' → Prop} {R : β 
       | done x' => exact hrel.elim
       | yield x' => exact forIn_list_rel hstep hrest hrel hk
 
-theorem renameList_forall₂ {π : Renaming} :
+theorem renameList_forall2 {π : Renaming} :
     ∀ {vs vs' : List GoValue}, renameList π vs = some vs' →
-      Forall2 (fun v v' => GoValue.rename π v = some v') vs vs'
+      Rename.Forall2 (fun v v' => GoValue.rename π v = some v') vs vs'
   | [], _, h => by
     simp only [renameList, Option.some.injEq] at h
     subst h
@@ -157,11 +157,11 @@ theorem renameList_forall₂ {π : Renaming} :
       | some ws' =>
         rw [h1, h2] at h
         cases h
-        exact .cons h1 (renameList_forall₂ h2)
+        exact .cons h1 (renameList_forall2 h2)
 
-theorem forall₂_eq_self {α : Type} : ∀ (l : List α), Forall2 (· = ·) l l
+theorem Rename.Forall2.refl {α : Type} : ∀ (l : List α), Rename.Forall2 (· = ·) l l
   | [] => .nil
-  | _ :: as => .cons rfl (forall₂_eq_self as)
+  | _ :: as => .cons rfl (Rename.Forall2.refl as)
 
 /-- Two arrays, the second the first renamed element by element. -/
 def ArrRel (π : Renaming) (vs vs' : Array GoValue) : Prop :=
@@ -188,10 +188,10 @@ theorem buildAppendBackingValue_rename {π : Renaming} {elem : Ty}
   simp only [bind_eq_ok] at h
   obtain ⟨vs₁, hloop, h⟩ := h
   rw [← Array.forIn_toList] at hloop
-  have hall : Forall2 (fun v v' => GoValue.rename π v = some v')
+  have hall : Rename.Forall2 (fun v v' => GoValue.rename π v = some v')
       (oldValues ++ elemValues).toList (oldValues' ++ elemValues').toList := by
     simp only [Array.toList_append]
-    exact Forall2.append (renameList_forall₂ hold) (renameList_forall₂ helems)
+    exact Rename.Forall2.append (renameList_forall2 hold) (renameList_forall2 helems)
   obtain ⟨vs₁', hloop', hrel₁⟩ := forIn_list_rel (R := ArrRel π)
     (f' := fun value (acc : Array GoValue) => do
       let v ← normalizeValueForTy ctx elem value
@@ -218,7 +218,7 @@ theorem buildAppendBackingValue_rename {π : Renaming} {elem : Ty}
         obtain ⟨d, hd, rfl⟩ := hr
         exact ⟨.yield (b'.push d), by simp only [hd, bind, Except.bind]; rfl,
           hb.push (defaultValue_rename π hd)⟩)
-      (forall₂_eq_self _) hrel₁ hloop₂
+      (Rename.Forall2.refl _) hrel₁ hloop₂
     refine ⟨.array vs₂', ?_, bind_eq_ok.mpr ⟨vs₁', ?_, ?_⟩⟩
     · have : renameList π vs₂.toList = some vs₂'.toList := hrel₂
       simp only [GoValue.rename, this, Option.map_some, Array.toArray_toList]

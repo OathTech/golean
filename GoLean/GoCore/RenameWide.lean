@@ -22,11 +22,15 @@ open GoLean
 
 variable {ctx : ProgramCtx}
 
-/-- The outcome of a wide operator on the two sides: a renaming that is `π`, or `π` extended by
-the two stores' next addresses, still injective, renames the value and relates the stores. -/
+/-- The outcome of a wide operator on the two sides: a renaming `π'`, still injective, renames
+the value and relates the stores, and WHICH renaming it is is determined by whether the heap
+grew — on both sides alike: `π' = π` and both heaps keep their sizes, or `π'` is `π` extended by
+the two stores' next addresses and both heaps grew by one cell. -/
 def WideRel (π : Renaming) (s s' : Store) (v v' : GoValue) (s₁ s₁' : Store) : Prop :=
   ∃ π' : Renaming, π.le π' ∧ π'.Injective ∧ GoValue.rename π' v = some v' ∧ Store.Rel π' s₁ s₁'
-    ∧ (π' = π ∨ π' = π.extend ⟨s.heap.size⟩ ⟨s'.heap.size⟩)
+    ∧ ((π' = π ∧ s₁.heap.size = s.heap.size ∧ s₁'.heap.size = s'.heap.size)
+      ∨ (π' = π.extend ⟨s.heap.size⟩ ⟨s'.heap.size⟩ ∧ s₁.heap.size = s.heap.size + 1
+          ∧ s₁'.heap.size = s'.heap.size + 1))
 
 theorem renameList_cons_inv {π : Renaming} {v : GoValue} {vs l : List GoValue}
     (h : renameList π (v :: vs) = some l) :
@@ -80,7 +84,8 @@ theorem wideRel_alloc {π : Renaming} {s s' : Store} (h : Store.Rel π s s') (h�
     ∃ l' s₁', Store.alloc ctx s' backing' ty = .ok (l', s₁')
       ∧ WideRel π s s' (mk nloc) (mk l') s₁ s₁' := by
   obtain ⟨l', s₁', ha', -, -, hle, hinj, hloc, hrel⟩ := Store.alloc_rename h hπ hb ha
-  exact ⟨l', s₁', ha', _, hle, hinj, hmk _ _ _ hloc, hrel, .inr rfl⟩
+  exact ⟨l', s₁', ha', _, hle, hinj, hmk _ _ _ hloc, hrel,
+    .inr ⟨rfl, (alloc_shape ha).2.1, (alloc_shape ha').2.1⟩⟩
 
 /-- A payload-cell allocation's outcome. -/
 theorem wideRel_allocCell {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
@@ -91,7 +96,8 @@ theorem wideRel_allocCell {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
     WideRel π s s' (mk (s.allocCell c).1) (mk (s'.allocCell c').1) (s.allocCell c).2
       (s'.allocCell c').2 := by
   obtain ⟨hle, hinj, hloc, hrel⟩ := h.allocCell hπ hc
-  exact ⟨_, hle, hinj, hmk _ _ _ hloc, hrel, .inr rfl⟩
+  exact ⟨_, hle, hinj, hmk _ _ _ hloc, hrel,
+    .inr ⟨rfl, (allocCell_shape rfl).2.1, (allocCell_shape rfl).2.1⟩⟩
 
 /-- **The five stream-free targeted operators commute with the renaming** (their one text, at
 any target check). -/
@@ -133,7 +139,8 @@ theorem applyStmtOpValueCore_planWith_rename {π : Renaming} {s s' : Store}
         rfl
       · simp only [hwrite', bind, Except.bind]
         rfl
-      · exact ⟨π, π.le_refl, hπ, by simp only [GoValue.rename, hlenD, hlenS], hrel', .inl rfl⟩
+      · exact ⟨π, π.le_refl, hπ, by simp only [GoValue.rename, hlenD, hlenS], hrel',
+          .inl ⟨rfl, Mem.storeRun_size hwrite, Mem.storeRun_size hwrite'⟩⟩
     · simp at hplan
   · -- the allocating operators: integer operands only (their own images), no memory read
     have hirr := applyStmtOpValueCore_planWith_store_irrel (ctx := ctx) check s s'
@@ -359,7 +366,8 @@ theorem applyStmtOpValue_planWith_rename {π : Renaming} {s s' : Store}
         · refine Commit.valueWithStream_eq_ok.mpr ⟨?_, rfl, rfl⟩
           simp only [hlen, hwrite', bind, Except.bind]
           rfl
-        · refine ⟨π, π.le_refl, hπ, ?_, hrel', .inl rfl⟩
+        · refine ⟨π, π.le_refl, hπ, ?_, hrel',
+            .inl ⟨rfl, Mem.storeRun_size hwrite, Mem.storeRun_size hwrite'⟩⟩
           have hr := hsr.1
           simp [GoValue.rename, hr, hsize, hlen, hcap, hsr.2.1]
       · -- spill
@@ -418,7 +426,7 @@ theorem applyStmtOpValue_planWith_rename {π : Renaming} {s s' : Store}
         simp only [Except.ok.injEq, Prod.mk.injEq] at hc
         obtain ⟨rfl, rfl, rfl⟩ := hc
         refine ⟨_, _, s', [], (by rw [applyStmtOpValue.planWith.eq_def]; exact hplan0), ?_,
-          π, π.le_refl, hπ, rfl, hrel, .inl rfl⟩
+          π, π.le_refl, hπ, rfl, hrel, .inl ⟨rfl, rfl, rfl⟩⟩
         exact Commit.valueWithStream_eq_ok.mpr ⟨rfl, rfl, rfl⟩
     · simp at hplan
   · -- the five stream-free operators
@@ -452,5 +460,54 @@ theorem applyStmtOpValue_rename {π : Renaming} {s s' : Store} (hrel : Store.Rel
   obtain ⟨c', v', s₁', tr', hplan', hc', hw⟩ :=
     applyStmtOpValue_planWith_rename hrel hπ hvs hplan hc
   exact ⟨v', s₁', tr', bind_eq_ok.mpr ⟨c', hplan', hc'⟩, hw⟩
+
+/-! ## The other direction
+
+The statements above run from the left store to the right. A consumer whose runs are on the
+right store (the compact one, with the left store the one with holes) uses them at the inverse
+renaming. These two corollaries do that once, for an allocation and for the value forms, so the
+pattern is shown to close: the inverse of the extended renaming is the extension of the inverse
+(`Renaming.IsInv.extend`), with no search for a witness. -/
+
+/-- `Store.alloc_rename`, right to left. -/
+theorem Store.alloc_rename_inv {π ρ : Renaming} {s s' s₁' : Store} (h : Store.Rel π s s')
+    (hinv : π.IsInv ρ) {v v' : GoValue} {ty : Ty} {l' : Loc}
+    (hv : GoValue.rename ρ v' = some v) (ha : Store.alloc ctx s' v' ty = .ok (l', s₁')) :
+    ∃ l s₁, Store.alloc ctx s v ty = .ok (l, s₁)
+      ∧ (π.extend ⟨s.heap.size⟩ ⟨s'.heap.size⟩).IsInv (ρ.extend ⟨s'.heap.size⟩ ⟨s.heap.size⟩)
+      ∧ Loc.rename (π.extend ⟨s.heap.size⟩ ⟨s'.heap.size⟩) l = some l'
+      ∧ Store.Rel (π.extend ⟨s.heap.size⟩ ⟨s'.heap.size⟩) s₁ s₁' := by
+  have hrel' := h.inv hinv
+  obtain ⟨l, s₁, ha', -, -, -, -, hloc, hrel₁⟩ :=
+    Store.alloc_rename hrel' hinv.symm.injective hv ha
+  have hext := hinv.extend h.fresh.1 hrel'.fresh.1
+  exact ⟨l, s₁, ha', hext, Loc.rename_inv hext.symm hloc, hrel₁.inv hext.symm⟩
+
+/-- **`applyStmtOpValue_rename`, right to left.** A value form that answers on the right store
+answers on the left on the operands renamed back, with the same residual stream and picks; the
+left value's image is the right value and the stores are related under `π₁`, whose inverse is
+`ρ₁`: both unchanged when the heaps kept their sizes, both extended by the swapped pair of next
+addresses when the heaps grew. -/
+theorem applyStmtOpValue_rename_inv {π ρ : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    (hinv : π.IsInv ρ) {ch : Choices} {op : StmtOp} {nt : Nat} {vs vs' : List GoValue}
+    {v' : GoValue} {s₁' : Store} {ch' : Choices} {ps : List PickRecord} {tr' : AccessTrace}
+    (hvs : renameList ρ vs' = some vs)
+    (hr : applyStmtOpValue ctx s' ch op nt vs' = .ok (v', s₁', ch', ps, tr')) :
+    ∃ (v : GoValue) (s₁ : Store) (tr : AccessTrace) (π₁ ρ₁ : Renaming),
+      applyStmtOpValue ctx s ch op nt vs = .ok (v, s₁, ch', ps, tr)
+      ∧ π.le π₁ ∧ π₁.IsInv ρ₁ ∧ GoValue.rename π₁ v = some v' ∧ Store.Rel π₁ s₁ s₁'
+      ∧ ((π₁ = π ∧ ρ₁ = ρ ∧ s₁.heap.size = s.heap.size ∧ s₁'.heap.size = s'.heap.size)
+        ∨ (π₁ = π.extend ⟨s.heap.size⟩ ⟨s'.heap.size⟩
+            ∧ ρ₁ = ρ.extend ⟨s'.heap.size⟩ ⟨s.heap.size⟩
+            ∧ s₁.heap.size = s.heap.size + 1 ∧ s₁'.heap.size = s'.heap.size + 1)) := by
+  have hrel' := h.inv hinv
+  obtain ⟨v, s₁, tr, hrun, ρ', -, -, hval, hrel₁, hwhich⟩ :=
+    applyStmtOpValue_rename hrel' hinv.symm.injective hvs hr
+  rcases hwhich with ⟨rfl, hsz', hsz⟩ | ⟨rfl, hsz', hsz⟩
+  · exact ⟨v, s₁, tr, π, ρ', hrun, π.le_refl, hinv, GoValue.rename_inv hinv.symm hval,
+      hrel₁.inv hinv.symm, .inl ⟨rfl, rfl, hsz, hsz'⟩⟩
+  · have hext := hinv.extend h.fresh.1 hrel'.fresh.1
+    exact ⟨v, s₁, tr, _, _, hrun, Renaming.le_extend h.fresh.1, hext,
+      GoValue.rename_inv hext.symm hval, hrel₁.inv hext.symm, .inr ⟨rfl, rfl, hsz, hsz'⟩⟩
 
 end GoLean.GoCore.Machine
