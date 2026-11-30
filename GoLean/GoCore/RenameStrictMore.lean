@@ -243,4 +243,83 @@ theorem applyStrictOp_sim_structLit {π : Renaming} {s s' : Store}
   simp only [applyStrictOp]
   exact Sim.bind (buildStructValue_sim ty hvs) fun w w' hw _ => Sim.pure ⟨hw, rfl, rfl⟩
 
+/-! ## Strings from byte and rune slices -/
+
+theorem valueAsSlice_sim {π : Renaming} {v v' : GoValue} (hv : GoValue.rename π v = some v') :
+    Sim (SliceValue.Renamed π) (valueAsSlice v) (valueAsSlice v') :=
+  ⟨fun _ hsl => valueAsSlice_rename hsl hv, PanicSim.of_noPanic (valueAsSlice_noPanic v)⟩
+
+theorem Mem.loadSlice_sim {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {sl sl' : SliceValue} (hsl : SliceValue.Renamed π sl sl') :
+    Sim (fun r r' => renameList π r.1.toList = some r'.1.toList) (Mem.loadSlice ctx s sl)
+      (Mem.loadSlice ctx s' sl') :=
+  ⟨fun r hr => by
+      obtain ⟨vs, tr⟩ := r
+      obtain ⟨vs', tr', hvs, hl'⟩ := Mem.loadSlice_rename h hsl hr
+      exact ⟨(vs'.toArray, tr'), hl', by simpa using hvs⟩,
+    Mem.loadSlice_panicSim h hsl⟩
+
+/-- A loop whose body reads each element as a scalar (and refuses anything else, never
+panicking) ends at the SAME state on renamed elements. -/
+theorem forIn_array_sim_eq {π : Renaming} {β : Type}
+    {f : GoValue → β → Except Stop (ForInStep β)}
+    (hf : ∀ a a' b r, GoValue.rename π a = some a' → f a b = .ok r → f a' b = .ok r)
+    (hnp : ∀ a b, NoPanic (f a b)) {vs vs' : Array GoValue}
+    (hvs : renameList π vs.toList = some vs'.toList) (b : β) :
+    Sim Eq (forIn vs b f) (forIn vs' b f) := by
+  rw [← Array.forIn_toList, ← Array.forIn_toList]
+  refine ⟨fun r hr => ?_, PanicSim.of_noPanic (forIn_noPanic hnp _ _)⟩
+  obtain ⟨r', hr', hrr⟩ := forIn_list_rel (Q := fun v v' => GoValue.rename π v = some v')
+    (R := Eq) (f := f) (f' := f)
+    (fun a a' x x' rr hq hx hrun => by
+      subst hx
+      refine ⟨rr, hf a a' x rr hq hrun, ?_⟩
+      cases rr <;> exact rfl)
+    (renameList_forall2 hvs) rfl hr
+  exact ⟨r', hr', hrr⟩
+
+theorem applyStrictOp_sim_stringFromByteSlice {π : Renaming} {s s' : Store}
+    (h : Store.Rel π s s') {leafOf leafOf' : Loc → Loc} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf .stringFromByteSlice [v])
+      (applyStrictOp ctx s' leafOf' .stringFromByteSlice [v']) := by
+  simp only [applyStrictOp]
+  refine Sim.bind (valueAsSlice_sim hv) fun sl sl' hsl _ => ?_
+  refine Sim.bind (Mem.loadSlice_sim h hsl) fun r r' hr _ => ?_
+  refine Sim.bind (forIn_array_sim_eq (π := π) ?_ ?_ hr #[]) fun bs bs' hbs _ => ?_
+  · intro a a' b rr ha hrun
+    rename_cases a ha <;> first
+      | exact hrun
+      | (simp [stuck_def, bind, Except.bind] at hrun; done)
+  · intro a b
+    repeat' first
+      | exact NoPanic.pure _
+      | exact NoPanic.stuck _
+      | (refine NoPanic.bind ?_ fun _ => ?_)
+      | split
+  · subst hbs
+    exact Sim.pure ⟨rfl, rfl, rfl⟩
+
+theorem applyStrictOp_sim_stringFromRuneSlice {π : Renaming} {s s' : Store}
+    (h : Store.Rel π s s') {leafOf leafOf' : Loc → Loc} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf .stringFromRuneSlice [v])
+      (applyStrictOp ctx s' leafOf' .stringFromRuneSlice [v']) := by
+  simp only [applyStrictOp]
+  refine Sim.bind (valueAsSlice_sim hv) fun sl sl' hsl _ => ?_
+  refine Sim.bind (Mem.loadSlice_sim h hsl) fun r r' hr _ => ?_
+  refine Sim.bind (forIn_array_sim_eq (π := π) ?_ ?_ hr GoString.empty) fun bs bs' hbs _ => ?_
+  · intro a a' b rr ha hrun
+    rename_cases a ha <;> first
+      | exact hrun
+      | (simp [stuck_def, bind, Except.bind] at hrun; done)
+  · intro a b
+    repeat' first
+      | exact NoPanic.pure _
+      | exact NoPanic.stuck _
+      | (refine NoPanic.bind ?_ fun _ => ?_)
+      | split
+  · subst hbs
+    exact Sim.pure ⟨rfl, rfl, rfl⟩
+
 end GoLean.GoCore.Machine
