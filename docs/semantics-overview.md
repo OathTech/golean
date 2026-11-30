@@ -115,8 +115,11 @@ allocation, element runs, pointer equality, the seven targeted wide operators' v
 equal on both sides), and EVERY strict operator (`applyStrictOp_sim`, one statement over the
 operator: Go's `==`, conversions, indexing, slicing, map lookup, type assertion and the rest).
 Also proved: assignment targets (`storeTarget_sim`), the comma-ok sources (`applyRhsOp_sim`) and
-the sync operators at a fixed environment and continuation (`applySyncOp_sim`). NOT proved: the
-wide operators' stores, frame entry, the step itself, and the refusal and fatal cases. Known places where a number IS used,
+the sync operators at a fixed environment and continuation (`applySyncOp_sim`); every wide
+statement operator with its target (`applyStmtOp_sim`), call resolution (`dynamicDispatch?_sim`),
+the reads of a map `range` (`mapIterCandidates_sim`) and the strict apply with the choice stream
+(`applyStrictOpPick_sim`). NOT proved: anything that renames an environment or a continuation —
+frame building, the step itself — and the refusal and fatal cases. Known places where a number IS used,
 which the statements exclude or will exclude by decision: a global's address (it is in the
 program text), the race detector's state (its shadow is sorted by address), the observation
 JSON and the seeded readout (they print or subtract address numbers), and the bounds checks

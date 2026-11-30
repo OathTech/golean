@@ -156,8 +156,8 @@ dependence this inventory missed. It gets named here as a finding rather than as
 
 On branch `design/symbolic-memory-1128`, in the build, not contracted. Each statement is in one
 direction (the left side answers ⇒ the right side answers, renamed); the converse is the same
-statement at the inverse renaming (`Renaming.IsInv`, `Store.Rel.inv`). Only SUCCESSES are stated
-so far.
+statement at the inverse renaming (`Renaming.IsInv`, `Store.Rel.inv`). From `RenamePanic.lean` on,
+a statement has two clauses (`Sim`): successes related, and a recoverable panic the same panic.
 
 | module | statements |
 |---|---|
@@ -175,6 +175,10 @@ so far.
 | `GoLean/GoCore/RenameTarget.lean` | assignment targets: `storeTarget_sim` (a pointer, field, index or map-element store; the same renaming before and after), with `TargetRef.rename`, `completeTargetRef_rename`, `resolveChain_sim`, `mapAssignValue_plan_sim`, `Mem.mapWrite_rename`, `mapEntries_sim` |
 | `GoLean/GoCore/RenameRhs.lean` | the comma-ok sources: `applyRhsOp_sim`, one statement over the source; `mapLookupValue_sim` |
 | `GoLean/GoCore/RenameSync.lean` | the sync operators: `applySyncOp_sim`, one statement over the operator at the SAME environment and continuation on both sides (`SyncCfgRel`); excluded by name through `SyncOp.frameFree`: `Once.Do`'s begin and a TRY head with a result target, which deliver through the environment. The fatal throws are not stated (neither a success nor a recoverable panic) |
+| `GoLean/GoCore/RenameDispatch.lean` | call resolution, the part of `enterFrame` that reads values: dynamic dispatch (`dynamicDispatch?_sim`, the resolved receiver renamed — `Dispatched.rename`), promoted method expressions (`promotedCallee_sim`) and the receiver walk (`receiverAt_sim`, `promotionWalk_sim`); the frame entry's nil-receiver panic text and its consult width are EQUAL on renamed arguments (`nilValueMethodText?_rename`, `nilValueMethodWidth_rename`, `entryPanicText_rename`) |
+| `GoLean/GoCore/RenameStmt.lean` | **every wide statement operator**, target included: `applyStmtOp_sim`, ONE statement over `StmtOp` by an exhaustive match, no exclusion — `Sim (StmtRel π s s') (applyStmtOp ctx s ch op nt vs) (applyStmtOp ctx s' ch op nt vs')`. `StmtRel`: the same residual stream and pick records, the stores related under `π` or under `π` extended by the two stores' next addresses. The panic clause holds at ANY target (nil, or no address): the two sides' target checks agree (`targetCheck_pair`, `CheckPair`), and the plan panic lemmas of `RenamePanic.lean` are stated at two agreeing checks. `print` accepts only operands that hold no address (`renderPrint_rename`) |
+| `GoLean/GoCore/RenameIter.lean` | map iteration: `mapRangeStartSets_sim` (the base renamed, the start ids the same), `mapIterLiveEntries_sim`, `mapIterCandidates_sim` (entries related one by one, in the same order, with the same ids), `mapIterMandatoryRemains_rename`; the self-normalization check does not see addresses (`isNormalForTy_rename`) |
+| `GoLean/GoCore/RenamePick.lean` | the strict apply with the stream: `applyStrictOpPick_sim`, one statement over the operator (`PickRel`: stream and picks equal, value and stores as `WideRel` — the string conversions allocate their backing); the unsequenced scheduler's frozen-anchor check: `unseqUnfrozenPlan?_isSome`, an equation on `isSome` (its text prints a location) |
 
 Not yet stated:
 
@@ -187,12 +191,11 @@ Not yet stated:
   each side separately;
 - the globals premise as a named predicate (first needed where a global's address is produced,
   in the step's evaluation of `Expr.global`, not in any operator so far);
-- NEXT, in the customer's order (its session's request of 2026-11-30, relayed): the resolution
-  half of `enterFrame` first — the first place an ENVIRONMENT has to be renamed — then the
-  machine's own `applyStmtOp` (the value form followed by the
-  store into the target, and the untargeted operators),
-  the map-iteration and unsequenced helpers, `applyStrictOpPick`; each with one closing
-  statement over its operator; then everything above the operators (levels 3 to 5 of §2).
+- the operators the customer listed (its session's request of 2026-11-30, relayed) are all
+  stated as of this section's date. What remains is everything that needs an ENVIRONMENT or a
+  CONTINUATION renamed — levels 3 to 5 of §2: `bindIterVars`, `enterFrame`'s frame building,
+  `Once.Do`'s begin and a TRY head with a result target, the unsequenced scheduler's plans
+  (`unseqTargetPlan`, `unseqStorePlan`), and the step itself, with the globals premise.
 
 Observations made while proving the strict operators (none is a dependence there):
 
@@ -202,3 +205,10 @@ Observations made while proving the strict operators (none is a dependence there
   `repr`, which would print an address into a type-assertion panic text. In `typeAssert` that arm
   is unreachable (`typeAssertValue` refuses such an operand first). Its other callers have to be
   checked where they are reached (`applyRhsOp`'s comma-ok assertion never builds the text).
+- `nilValueMethodText?` builds the nil-receiver panic text from a nil payload's dynamic type
+  only: no address reaches it;
+- `mapDelete` erases with the library's `Array.eraseIdx!`, which answers the EMPTY array out of
+  bounds; the index is always one `mapEntryIndex?` returned, so that arm is not reached, and the
+  renaming statement holds in it anyway;
+- `print` refuses every operand that holds an address (pointer, slice, map, channel, interface,
+  func), by name, so a successful `print` is on operands that are their own image.
