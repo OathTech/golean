@@ -47,6 +47,15 @@ theorem Sim.pure {α α' : Type} {R : α → α' → Prop} {a : α} {a' : α'} (
 theorem Sim.ok {α α' : Type} {R : α → α' → Prop} {a : α} {a' : α'} (h : R a a') :
     Sim R (.ok a : Except Stop α) (.ok a' : Except Stop α') := Sim.pure h
 
+/-- The same error on both sides. -/
+theorem Sim.sameError {α α' : Type} {R : α → α' → Prop} {e : Stop} :
+    Sim R (.error e : Except Stop α) (.error e : Except Stop α') :=
+  ⟨fun _ h => (by cases h), fun _ h => (by cases h; rfl)⟩
+
+/-- The same computation on both sides, at equality. -/
+theorem Sim.rflEq {α : Type} {x : Except Stop α} : Sim Eq x x :=
+  ⟨fun a h => ⟨a, h, Eq.refl a⟩, PanicSim.rfl⟩
+
 /-- Sequencing. -/
 theorem Sim.bind {α α' β β' : Type} {R : α → α' → Prop} {S : β → β' → Prop}
     {x : Except Stop α} {x' : Except Stop α'} {f : α → Except Stop β}
@@ -143,12 +152,14 @@ def StrictOp.scalarOnly : StrictOp → Bool
   | .greaterCmp | .stringFromRune | .runeAt | .runeSizeAt => true
   | _ => false
 
-/-- Destructure a renamed value by the constructor of the original. -/
-local macro "rename_cases " v:ident hv:ident : tactic => `(tactic|
+/-- Destructure a renamed value by the constructor of the original: in each case the image is
+substituted by its form (the same scalar, or the constructor over renamed parts, whose renaming
+facts stay in the context). -/
+macro "rename_cases " v:ident hv:ident : tactic => `(tactic|
   (cases $v:ident <;>
     simp only [GoValue.rename, Option.map_eq_some_iff, Option.some.injEq] at $hv:ident <;>
     first
-      | (obtain ⟨_, _, rfl⟩ := $hv:ident)
+      | (obtain ⟨_, _, h⟩ := $hv:ident; subst h)
       | subst $hv:ident))
 
 /-- A scalar helper's result has no location in it. -/
