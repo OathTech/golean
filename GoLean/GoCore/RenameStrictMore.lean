@@ -1,0 +1,161 @@
+import GoLean.GoCore.RenameEq
+
+/-!
+# Renaming addresses: more strict operators
+
+[AGENT lane core/symbolic-strict-1130], 2026-11-30
+(`docs/2026-11-28_symbolic-memory-design.md`). Continues `RenameStrict.lean` after Go's `==`
+(`RenameEq.lean`): nil literals, index reads, `math.Float64bits` and its family.
+-/
+
+namespace GoLean.GoCore.Machine
+
+open GoLean
+
+variable {ctx : ProgramCtx}
+
+/-! ## Nil literals and float bit patterns -/
+
+theorem applyStrictOp_sim_nilLit {π : Renaming} {s s' : Store} {leafOf leafOf' : Loc → Loc}
+    {typ : Option Ty} :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.nilLit typ) [])
+      (applyStrictOp ctx s' leafOf' (.nilLit typ) []) := by
+  simp only [applyStrictOp]
+  repeat' first
+    | exact Sim.of_stuck
+    | exact Sim.of_unsupported
+    | exact Sim.pure ⟨rfl, rfl, rfl⟩
+    | exact Sim.bindSame fun x hx => Sim.pure ⟨defaultValue_rename π hx, rfl, rfl⟩
+    | split
+
+theorem floatBitsApply_scalar (op : FloatBitsOp) (v : GoValue) :
+    Post (floatBitsApply op v) fun x => GoValue.locSup x = 0 := by
+  unfold floatBitsApply
+  repeat' first
+    | exact Post.pure rfl
+    | exact Post.ok rfl
+    | exact Post.stuck
+    | exact Post.unsupported
+    | exact Post.error
+    | split
+
+/-- The float bit-pattern operators accept a float or an integer only. -/
+theorem floatBitsApply_operand_scalar {op : FloatBitsOp} {v x : GoValue}
+    (h : floatBitsApply op v = .ok x) : GoValue.locSup v = 0 := by
+  cases v <;> first
+    | rfl
+    | (cases op <;> simp [floatBitsApply, stuck_def] at h)
+
+theorem floatBitsApply_noPanic (op : FloatBitsOp) (v : GoValue) :
+    NoPanic (floatBitsApply op v) := by
+  unfold floatBitsApply
+  repeat' first
+    | exact NoPanic.pure _
+    | exact NoPanic.stuck _
+    | exact NoPanic.unsupported _
+    | split
+
+theorem applyStrictOp_sim_floatBits {π : Renaming} {s s' : Store}
+    {leafOf leafOf' : Loc → Loc} {op : FloatBitsOp} {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf (.floatBits op) [v])
+      (applyStrictOp ctx s' leafOf' (.floatBits op) [v']) := by
+  simp only [applyStrictOp]
+  refine ⟨fun r hr => ?_, PanicSim.of_noPanic
+    (NoPanic.bind (floatBitsApply_noPanic op v) fun _ => NoPanic.pure _)⟩
+  rw [bind_eq_ok] at hr
+  obtain ⟨x, hx, hr⟩ := hr
+  cases hr
+  have hself := GoValue.rename_of_locSup_zero π v (floatBitsApply_operand_scalar hx)
+  have hvv : v' = v := Option.some.inj (hv.symm.trans hself)
+  subst hvv
+  exact ⟨(x, s', []), by rw [hx]; rfl,
+    GoValue.rename_of_locSup_zero _ _ (floatBitsApply_scalar _ _ x hx), rfl, rfl⟩
+
+/-! ## Index reads -/
+
+/-- A string's byte is an integer. -/
+theorem stringByteGet_scalar (value : GoString) (i : Int) :
+    Post (stringByteGet value i) fun x => GoValue.locSup x = 0 := by
+  unfold stringByteGet indexOutOfRangePanic
+  repeat' first
+    | exact Post.pure rfl
+    | exact Post.ok rfl
+    | exact Post.panic
+    | exact Post.error
+    | (refine Post.bind_any fun _ => ?_)
+    | split
+    | dsimp only
+
+/-- An array element read, both clauses: the element renamed; out of range is the same panic. -/
+theorem arrayGet_sim {π : Renaming} {values : Array GoValue} {vs' : List GoValue}
+    (hvs : renameList π values.toList = some vs') (i : Int) :
+    Sim (fun v v' => GoValue.rename π v = some v') (arrayGet values i)
+      (arrayGet vs'.toArray i) := by
+  have hlen : vs'.toArray.size = values.size := by simpa using renameList_length hvs
+  refine ⟨fun w hw => ?_, fun m hm => ?_⟩
+  · obtain ⟨hneg, hget⟩ := arrayGet_ok_iff.mp hw
+    obtain ⟨w', hw', hren⟩ := renameList_getElem? hvs i.toNat w (by simpa using hget)
+    exact ⟨w', arrayGet_ok_iff.mpr ⟨hneg, by simpa using hw'⟩, hren⟩
+  · unfold arrayGet arrayIndexNat at hm ⊢
+    rw [hlen]
+    by_cases hneg : i < 0
+    · simpa [hneg, indexOutOfRangePanic, bind, Except.bind] using hm
+    · by_cases hlt : i.toNat < values.size
+      · simp [hneg, hlt, bind, Except.bind, pure, Except.pure] at hm
+      · simpa [hneg, hlt, indexOutOfRangePanic, bind, Except.bind] using hm
+
+/-- The emitting load, both clauses. -/
+theorem Mem.load_sim {π : Renaming} {s s' : Store} (h : Store.Rel π s s') {l l' : Loc}
+    (hl : Loc.rename π l = some l') :
+    Sim (fun r r' => GoValue.rename π r.1 = some r'.1) (Mem.load ctx s l) (Mem.load ctx s' l') :=
+  ⟨fun r hr => by
+      obtain ⟨v, tr⟩ := r
+      obtain ⟨v', tr', hv', hl'⟩ := Mem.load_rename h hl hr
+      exact ⟨(v', tr'), hl', hv'⟩,
+    Mem.load_panicSim h hl⟩
+
+theorem applyStrictOp_sim_indexGet {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
+    {leafOf leafOf' : Loc → Loc} {b b' i i' : GoValue} (hb : GoValue.rename π b = some b')
+    (hi : GoValue.rename π i = some i') :
+    Sim (StrictRel π s s') (applyStrictOp ctx s leafOf .indexGet [b, i])
+      (applyStrictOp ctx s' leafOf' .indexGet [b', i']) := by
+  simp only [applyStrictOp]
+  refine Sim.bind (valueAsInt_sim hi) fun n n' hn _ => ?_
+  subst hn
+  cases b with
+  | array values =>
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hb
+    obtain ⟨vs', hvs, rfl⟩ := hb
+    exact Sim.bind (arrayGet_sim hvs n) fun x x' hx _ => Sim.pure ⟨hx, rfl, rfl⟩
+  | string value =>
+    simp only [GoValue.rename, Option.some.injEq] at hb
+    subst hb
+    exact Sim.bindSame fun x hx => Sim.pure
+      ⟨GoValue.rename_of_locSup_zero _ _ (stringByteGet_scalar _ _ x hx), rfl, rfl⟩
+  | slice sl =>
+    obtain ⟨sl', hsl', hsr⟩ := SliceValue.renamed_of_rename hb
+    cases hsl'
+    refine Sim.bind (sliceIndexLoc_sim hsr n) fun l l' hl _ => ?_
+    exact Sim.bind (Mem.load_sim h hl) fun r r' hr _ => Sim.pure ⟨hr, rfl, rfl⟩
+  | addr l =>
+    simp only [GoValue.rename, Option.map_eq_some_iff] at hb
+    obtain ⟨l', hl, rfl⟩ := hb
+    simp only [Mem.loadFor]
+    refine Sim.bind (R := fun r r' => GoValue.rename π r.1 = some r'.1)
+      (Sim.bind (loadLoc_sim h hl) fun x x' hx _ => Sim.pure hx) fun r r' hr _ => ?_
+    obtain ⟨cell, tr⟩ := r
+    obtain ⟨cell', tr'⟩ := r'
+    cases cell with
+    | array values =>
+      simp only [GoValue.rename, Option.map_eq_some_iff] at hr
+      obtain ⟨vs', hvs, rfl⟩ := hr
+      exact Sim.bind (arrayGet_sim hvs n) fun x x' hx _ => Sim.pure ⟨hx, rfl, rfl⟩
+    | _ => exact Sim.of_stuck
+  | nil =>
+    simp only [GoValue.rename, Option.some.injEq] at hb
+    subst hb
+    exact ⟨fun _ hx => (by cases hx), PanicSim.rfl⟩
+  | _ => exact Sim.of_stuck
+
+end GoLean.GoCore.Machine
