@@ -452,6 +452,17 @@ theorem Mem.storeThrough_single_rename {π ρ : Renaming} (hinv : π.IsInv ρ) {
           rw [hs₂']
           rfl
 
+/-! ## The emitting store from the raw one -/
+
+/-- The converse of `Mem.store_eq`: where the raw store answers, the emitting store answers the
+same store with its one write event. -/
+theorem Mem.store_of_storeLoc {s s' : Store} {l : Loc} {v : GoValue}
+    (h : storeLoc ctx s l v = .ok s') :
+    Mem.store ctx s l v = .ok (s', [.access .write (.data l.canon)]) := by
+  unfold Mem.store
+  rw [h]
+  rfl
+
 /-! ## Structural equality reads no address
 
 Handed over by the raft-proofs session (2026-12-01, relayed; its file
