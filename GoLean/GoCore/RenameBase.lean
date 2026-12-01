@@ -452,4 +452,90 @@ theorem Mem.storeThrough_single_rename {π ρ : Renaming} (hinv : π.IsInv ρ) {
           rw [hs₂']
           rfl
 
+/-! ## Structural equality reads no address
+
+Handed over by the raft-proofs session (2026-12-01, relayed; its file
+`Proofs/GoLeanRename.lean`, proofs as it wrote them): `GoValue.eqb` — the `BEq GoValue` instance,
+structural identity and NOT Go's `==` — answers the same on two values and on their images under
+a renaming that has an inverse. The machine's own uses are the panic-payload comparisons
+(`preprintCollide`, `repanicEqualNext`). -/
+
+theorem GoValue.rename_injective {π ρ : Renaming} (inv : π.IsInv ρ) {a b c : GoValue}
+    (ha : GoValue.rename π a = some c) (hb : GoValue.rename π b = some c) : a = b :=
+  Option.some.inj ((GoValue.rename_inv inv ha).symm.trans (GoValue.rename_inv inv hb))
+
+/-! ## GoLean's structural equality on renamed values -/
+
+theorem GoString.beq_refl (s : GoString) : (s == s) = true := by
+  cases s
+  exact beq_self_eq_true (α := Array UInt8) _
+
+theorem SliceValue.beq_refl (s : SliceValue) : (s == s) = true := by
+  obtain ⟨b, o, l, c⟩ := s
+  show (b == b && (o == o && (l == l && c == c))) = true
+  simp
+
+theorem MapValue.beq_refl (m : MapValue) : (m == m) = true := by
+  cases m
+  exact beq_self_eq_true (α := Option Loc) _
+
+theorem ChanValue.beq_refl (c : ChanValue) : (c == c) = true := by
+  cases c
+  exact beq_self_eq_true (α := Option Loc) _
+
+theorem SyncPrim.beq_refl (p : SyncPrim) : (p == p) = true := by
+  cases p with
+  | mutex x => exact beq_self_eq_true (α := Bool) x
+  | rwmutex x y z => show (x == x && (y == y && z == z)) = true; simp
+  | waitGroup x y => show (x == x && y == y) = true; simp
+  | once x y => show (x == x && y == y) = true; simp
+
+mutual
+
+/-- GoLean's structural equality is reflexive. -/
+theorem GoValue.eqb_refl : ∀ v : GoValue, GoValue.eqb v v = true
+  | .unit | .nil => by simp only [GoValue.eqb]
+  | .bool b => by simp [GoValue.eqb]
+  | .int v k => by simp [GoValue.eqb, GoCore.IntKind.beq_refl]
+  | .float b k => by simp [GoValue.eqb, GoCore.FloatKind.beq_refl]
+  | .string s => by simp [GoValue.eqb, GoString.beq_refl]
+  | .addr l => by simp [GoValue.eqb]
+  | .interface t v => by simp [GoValue.eqb, Ty.eqb_refl, GoValue.eqb_refl v]
+  | .struct id ⟨fs⟩ => by simp [GoValue.eqb, GoValue.eqbFieldList_refl fs]
+  | .array ⟨vs⟩ => by simp [GoValue.eqb, GoValue.eqbList_refl vs]
+  | .slice s => by simp [GoValue.eqb, SliceValue.beq_refl]
+  | .map m => by simp [GoValue.eqb, MapValue.beq_refl]
+  | .chan c => by simp [GoValue.eqb, ChanValue.beq_refl]
+  | .funcVal id c => by simp [GoValue.eqb, GoValue.eqbList_refl c]
+  | .syncData p => by simp [GoValue.eqb, SyncPrim.beq_refl]
+
+theorem GoValue.eqbList_refl : ∀ vs : List GoValue, GoValue.eqbList vs vs = true
+  | [] => by simp only [GoValue.eqbList]
+  | v :: vs => by simp [GoValue.eqbList, GoValue.eqb_refl v, GoValue.eqbList_refl vs]
+
+theorem GoValue.eqbFieldList_refl : ∀ fs : List (String × GoValue), GoValue.eqbFieldList fs fs = true
+  | [] => by simp only [GoValue.eqbFieldList]
+  | (n, v) :: fs => by simp [GoValue.eqbFieldList, GoValue.eqb_refl v, GoValue.eqbFieldList_refl fs]
+
+end
+
+/-- GoLean's structural equality decides equality. -/
+theorem GoValue.eqb_iff {a b : GoValue} : GoValue.eqb a b = true ↔ a = b :=
+  ⟨GoValue.eqb_sound, fun h => h ▸ GoValue.eqb_refl a⟩
+
+/-- **Structural equality reads no address.** Under a renaming that has an
+inverse, two values compare as their images do. -/
+theorem GoValue.eqb_rename {π ρ : Renaming} (inv : π.IsInv ρ) {a b a' b' : GoValue}
+    (ha : GoValue.rename π a = some a') (hb : GoValue.rename π b = some b') :
+    GoValue.eqb a' b' = GoValue.eqb a b := by
+  cases same : GoValue.eqb a b
+  · cases same' : GoValue.eqb a' b'
+    · rfl
+    · cases GoValue.eqb_sound same'
+      rw [GoValue.eqb_iff.mpr (GoValue.rename_injective inv ha hb)] at same
+      cases same
+  · cases GoValue.eqb_sound same
+    exact GoValue.eqb_iff.mpr (Option.some.inj (ha.symm.trans hb))
+
+
 end GoLean.GoCore.Machine

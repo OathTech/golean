@@ -380,3 +380,15 @@ inversions, `renameEntries_length`, and the forms `Sim.bind`, `Sim.pure`, `Sim.o
 Observation: no function of the customer's 597-function target uses `Once.Do` or a `TryLock`
 with a result target, so the exclusion in `applySyncOp_sim` costs it nothing today.
 
+**Added after the customer's second message (2026-12-01):** `GoValue.rename_injective` and
+`GoValue.eqb_rename` (with `GoValue.eqb_refl`, `GoValue.eqb_iff`), handed over by the customer's
+session with its proofs — structural equality answers the same on values and on their images, the
+lemma §7.5 named as missing for the panic-payload comparisons. And, outside the renaming
+development but for the same start-state theorem of the customer's (its last standing
+hypotheses): the heap never shrinks (`GoLean/GoCore/HeapSize.lean`: `stepFn_heap_size_le`,
+`Store.SizeGe`, `seedGlobals_size`) and one step preserves well-formedness
+(`GoLean/GoCore/StepWf.lean`: `stepFn_wf`, `Prefix.machineWf`, the init drivers,
+`seedGlobals_wf`) — the step-level form of what the per-operation `_wf` lemmas of `StateWf.lean`
+were written for, absent since the relational layer's retirement (2026-10-20). Agreed by the
+[USER] 2026-12-01 as a statement about the model: its address handling is sane.
+
