@@ -11,7 +11,7 @@ counts the records quote (today: the `stepFn_eqns` simp set's membership), and n
 stdout. scripts/gen-contract
 turns the list into `comparator.json` and `GoLean/Contract/Solution.lean`. Every family is read
 from the ENVIRONMENT, not from text, so a lemma that gains or loses the `stepFn_eqns` attribute,
-or a theorem added to or removed from `InitDriverFacts.lean`, changes the list (and
+or a theorem added to or removed from `Equations.lean`, changes the list (and
 `scripts/gen-contract --check` then names the drift). The families, as ruled:
 
   dedup       checkCert_slowObs and checkCertM_slowObs: accepted certificates equal SlowObs.
@@ -76,13 +76,16 @@ or a theorem added to or removed from `InitDriverFacts.lean`, changes the list (
               the fix round of 2026-10-23 (review F1; the owner's confirmation asked at the
               merge ask). The simp set's membership is printed as a COUNT line beside it, and
               every member must be a theorem of the module (fail closed otherwise).
-  g11         every public theorem of `GoLean/GoCore/InitDriverFacts.lean` (the G11 family:
+  (g11)       RETIRED 2026-12-01 with `GoLean/GoCore/InitDriverFacts.lean` (27 statements: the
               `runInitConfig_*`, `runPkgInitM_*`, `prefix_det`/`prefix_det_le`, the
-              `*_of_prefix_silent` converses, the one-step helpers), minus the toolchain's
-              realized equation lemmas (`*.eq_N`, `*.eq_def`) that happen to be minted there.
-  pool        the output-fold bridge: execProgLoopOut_snd (`Multi.lean`), execProgLoopOut_single,
-              execProgLoopOut_single_prefix, seqOut_of_prefix (`PoolProjection.lean`),
-              execProgLoopOut_eq_execProgLoop, execProgLoopOut_acc (`PoolFacts.lean`).
+              `*_of_prefix_silent` converses, the one-step helpers) — lane gate/coherence-1201,
+              an [AGENT] proposal for the owner's confirmation at the merge ask; no consumer on
+              any raft-proofs branch; docs/ARCHIVE.md, tag coherence/last-main-2026-12-01.
+  pool        the output-fold bridge: execProgLoopOut_snd (`Multi.lean`),
+              execProgLoopOut_eq_execProgLoop, execProgLoopOut_acc (`PoolFacts.lean`). Its three
+              `PoolProjection.lean` statements (execProgLoopOut_single,
+              execProgLoopOut_single_prefix, seqOut_of_prefix) were retired with that module,
+              2026-12-01, the same lane and record.
   g16         the thirteen table-monotonicity statements of `TableMonotonicity.lean` (raft-proofs
               G16, backlog row 48; moved into the contract 2026-10-25, lane gate/contract-pins-1025, on
               the [USER] ruling that the per-key relation of train 17 is final): the lifts `stepFn_mono`,
@@ -257,9 +260,7 @@ open ContractNames in
       `GoLean.GoCore.Machine.isNormalForTy_sound]),
     ("consumeAt", consumeAtTheorems env),
     ("eqns", eqnsModule),
-    ("g11", moduleTheorems env `GoLean.GoCore.InitDriverFacts),
-    ("pool", #[`GoLean.GoCore.Machine.execProgLoopOut_snd, `GoLean.GoCore.Machine.execProgLoopOut_single,
-      `GoLean.GoCore.Machine.execProgLoopOut_single_prefix, `GoLean.GoCore.Machine.seqOut_of_prefix,
+    ("pool", #[`GoLean.GoCore.Machine.execProgLoopOut_snd,
       `GoLean.GoCore.Machine.execProgLoopOut_eq_execProgLoop, `GoLean.GoCore.Machine.execProgLoopOut_acc]),
     ("g16", #[`GoLean.GoCore.ProgramCtx.SubTables.stepFn_mono, `GoLean.GoCore.ProgramCtx.SubTables.prefix_mono,
       `GoLean.GoCore.ProgramCtx.SubTables.finish_aborted_mono,

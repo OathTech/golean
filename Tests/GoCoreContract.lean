@@ -1,8 +1,8 @@
 import GoLean.GoCore.EnumDedupSound
 import GoLean.GoCore.Trace
 import GoLean.GoCore.Multi
-import GoLean.GoCore.InitDriverFacts
 import GoLean.GoCore.TableMonotonicity
+import GoLean.GoCore.Equations
 
 /-! Core contract regressions, re-homed 2026-09-16 (lane `park-lane/typed-profiles-0916`,
 `docs/2026-09-16_typed-profiles-parked.md` §3) when the typed-admission profile family
@@ -405,20 +405,20 @@ end GoLean.GoCore.ContractTests.Interpreter
 
 /-! ## D. Pinned statements for the raft-proofs customer (backlog row 47, 2026-10-21)
 
-[AGENT lane core/g11-init-driver-1021]. Each theorem below restates VERBATIM the type of a theorem
-of `GoLean/GoCore/InitDriverFacts.lean` (G11: the initialiser's driver `runInitConfig` against
-`execStmtLoop` and `Prefix`) or of `GoLean/GoCore/Multi.lean`/`PoolFacts.lean` (G9: the CLI's
-output-folding driver `execProgLoopOut` against `execProgLoop`), and is proved by that theorem
-alone — a drift in a pinned statement's MEANING fails this build (a non-defeq change such as
+[AGENT lane core/g11-init-driver-1021]. Each theorem below restates VERBATIM the type of a kept
+theorem — of `GoLean/GoCore/Multi.lean`/`PoolFacts.lean` (G9: the CLI's output-folding driver
+`execProgLoopOut` against `execProgLoop`) and of the families added since — and is proved by that
+theorem alone — a drift in a pinned statement's MEANING fails this build (a non-defeq change such as
 `n < fuel` for `n ≤ fuel` or a dropped conjunct); a defeq-preserving respelling (`fuel ≥ n` for
 `n ≤ fuel`) still elaborates, so the pin freezes meaning, not text (the limit `BridgeSet.lean` had
 too; the `Pin.<name>` convention of `Tests/EquationClient.lean`). Each pin is required by name in
-`Tests/GoCoreAudit.lean`. The controls at the end show the premise-free dichotomy's second arm
-inhabited: at a print position the init loop refuses where the entry loop steps on (the retired
-`SetupStatement.lean`'s negative control, kept). Fix round F2/F5 (2026-10-21): the `Prefix`
-determinism laws, the apply-position lemmas, the silent-run converse and the init loop's one-step
-rewriting surface (`runInitConfig_unfold`/`_blocked`/`_nonZero`/`_refused`,
-`initPrintRefusal?_zeroCost`) are frozen here too. The G16 table-monotonicity statements of
+`Tests/GoCoreAudit.lean`. The G11 pins (the initialiser's driver `runInitConfig` against
+`execStmtLoop` and `Prefix`, the `Prefix` determinism laws, the silent-run converse and the init
+loop's one-step rewriting surface) left with `GoLean/GoCore/InitDriverFacts.lean`, retired
+2026-12-01 ([AGENT] proposal, lane gate/coherence-1201; `docs/ARCHIVE.md`, tag
+`coherence/last-main-2026-12-01`). The controls after the output-fold pins are kept: at a print
+position the init loop refuses where the entry loop steps on (the retired `SetupStatement.lean`'s
+negative control), stated over the machine's drivers alone. The G16 table-monotonicity statements of
 `GoLean/GoCore/TableMonotonicity.lean` (backlog row 48) close the section: pinned here and in the
 contract since 2026-10-25 (lane `gate/contract-pins-1025`), after the relation was ruled final. -/
 
@@ -450,122 +450,6 @@ theorem checkCertM_slowObs
     ∀ o : Obs, o ∈ cert.obsSet ↔ SlowObs ctx resultLocs m₀ r₀ o :=
   GoCore.Machine.checkCertM_slowObs hc
 
-theorem runInitConfig_cases :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-    ((∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-        Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) ∧
-      runInitConfig ctx fuel s c ch = execStmtLoop ctx fuel s c ch) ∨
-    (∃ (n : Nat) (ls : List StepLabel) (sf : Store) (cf : Config) (chf : Choices) (e : Stop),
-      n ≤ fuel ∧ Prefix ctx n s c ch ls sf cf chf ∧ ¬ ZeroCost cf ∧
-        initPrintRefusal? cf = some e ∧ runInitConfig ctx fuel s c ch = .error e) :=
-  GoCore.ExecutionStatement.runInitConfig_cases
-
-theorem runInitConfig_ok_execStmtLoop :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s sf : Store} {c : Config} {ch chf : Choices},
-    runInitConfig ctx fuel s c ch = .ok (sf, chf) →
-    execStmtLoop ctx fuel s c ch = .ok (sf, chf) :=
-  GoCore.ExecutionStatement.runInitConfig_ok_execStmtLoop
-
-theorem runInitConfig_ok_noPrint :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s sf : Store} {c : Config} {ch chf : Choices},
-    runInitConfig ctx fuel s c ch = .ok (sf, chf) →
-    ∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-      Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none :=
-  GoCore.ExecutionStatement.runInitConfig_ok_noPrint
-
-theorem runInitConfig_ok_prefix :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s sf : Store} {c : Config} {ch chf : Choices},
-    runInitConfig ctx fuel s c ch = .ok (sf, chf) →
-    ∃ n, n ≤ fuel ∧ ∃ ls, Prefix ctx n s c ch ls sf (.next .stop) chf :=
-  GoCore.ExecutionStatement.runInitConfig_ok_prefix
-
-theorem runInitConfig_eq_execStmtLoop :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {σ : Store} {c : Config} {ch : Choices},
-    (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-      Prefix ctx n σ c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-    runInitConfig ctx fuel σ c ch = execStmtLoop ctx fuel σ c ch :=
-  GoCore.ExecutionStatement.runInitConfig_eq_execStmtLoop
-
-theorem runInitConfig_ok_iff_execStmtLoop :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s sf : Store) (c : Config) (ch chf : Choices),
-    runInitConfig ctx fuel s c ch = .ok (sf, chf) ↔
-      (execStmtLoop ctx fuel s c ch = .ok (sf, chf) ∧
-        ∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-          Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) :=
-  GoCore.ExecutionStatement.runInitConfig_ok_iff_execStmtLoop
-
-theorem runInitConfig_ok_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s sf : Store) (c : Config) (ch chf : Choices),
-    (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-      Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-    (runInitConfig ctx fuel s c ch = .ok (sf, chf) ↔
-      ∃ n, n ≤ fuel ∧ ∃ ls, Prefix ctx n s c ch ls sf (.next .stop) chf) :=
-  GoCore.ExecutionStatement.runInitConfig_ok_iff
-
-theorem runInitConfig_panic_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices) (t : String),
-    (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-      Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-    (runInitConfig ctx fuel s c ch = .error (.terminal (.panic t)) ↔
-      ∃ (n : Nat) (ls : List StepLabel) (sf : Store) (cf : Config) (chf ch'' : Choices)
-        (rec : List PickRecord),
-        n + 1 ≤ fuel ∧ Prefix ctx n s c ch ls sf cf chf ∧
-          Finish ctx sf cf chf rec (.aborted t sf ch'') 1) :=
-  GoCore.ExecutionStatement.runInitConfig_panic_iff
-
-theorem runInitConfig_deadlock_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-    (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-      Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-    (runInitConfig ctx fuel s c ch = .error (.terminal .deadlock) ↔
-      ∃ n, n ≤ fuel ∧ ∃ (ls : List StepLabel) (sf : Store) (cf : Config) (chf : Choices),
-        Prefix ctx n s c ch ls sf cf chf ∧ Finish ctx sf cf chf [] (.deadlock sf chf) 0) :=
-  GoCore.ExecutionStatement.runInitConfig_deadlock_iff
-
-theorem runInitConfig_fuelOut_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-    (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-      Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-    (runInitConfig ctx fuel s c ch = .error .fuelOut ↔
-      ∃ (ls : List StepLabel) (sf : Store) (cf : Config) (chf : Choices),
-        Prefix ctx fuel s c ch ls sf cf chf ∧ ¬ ZeroCost cf) :=
-  GoCore.ExecutionStatement.runInitConfig_fuelOut_iff
-
-theorem runPkgInitM_some :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {ch : Choices} {initF : Func},
-    findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-    initF.args.size = 0 → initF.results.size = 0 →
-    runPkgInitM ctx fuel s ch
-      = (runInitConfig ctx fuel s (.exec initF.body [] (.frame [] [] [] [] .stop initF.id)) ch).mapError
-          markInitPhase :=
-  GoCore.ExecutionStatement.runPkgInitM_some
-
-theorem runPkgInitM_ok_iff :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s s₁ : Store} {ch ch₁ : Choices} {initF : Func},
-    findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-    initF.args.size = 0 → initF.results.size = 0 →
-    (runPkgInitM ctx fuel s ch = .ok (s₁, ch₁) ↔
-      runInitConfig ctx fuel s (.exec initF.body [] (.frame [] [] [] [] .stop initF.id)) ch
-        = .ok (s₁, ch₁)) :=
-  GoCore.ExecutionStatement.runPkgInitM_ok_iff
-
-theorem runPkgInitM_ok_prefix :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s s₁ : Store} {ch ch₁ : Choices} {initF : Func},
-    findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-    runPkgInitM ctx fuel s ch = .ok (s₁, ch₁) →
-    ∃ n, n ≤ fuel ∧ ∃ ls,
-      Prefix ctx n s (.exec initF.body [] (.frame [] [] [] [] .stop initF.id)) ch ls s₁ (.next .stop) ch₁ :=
-  GoCore.ExecutionStatement.runPkgInitM_ok_prefix
-
-theorem runPkgInitM_ok_cases :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s s₁ : Store} {ch ch₁ : Choices},
-    runPkgInitM ctx fuel s ch = .ok (s₁, ch₁) →
-    (findFunctionIn? ctx.functions pkgInitFuncId = none ∧ s₁ = s ∧ ch₁ = ch) ∨
-    ∃ initF, findFunctionIn? ctx.functions pkgInitFuncId = some initF ∧
-      ∃ n, n ≤ fuel ∧ ∃ ls,
-        Prefix ctx n s (.exec initF.body [] (.frame [] [] [] [] .stop initF.id)) ch ls s₁ (.next .stop) ch₁ :=
-  GoCore.ExecutionStatement.runPkgInitM_ok_cases
-
 theorem execProgLoopOut_snd :
     ∀ {ctx : ProgramCtx} (fuel : Nat) (m : MultiConfig) (r : RaceState) (choices : Choices) (acc : GoString),
     (execProgLoopOut ctx fuel m r choices acc).2 = execProgLoop ctx fuel m r choices :=
@@ -583,103 +467,6 @@ theorem execProgLoopOut_eq_execProgLoop :
       = (acc.append (execProgLoopOut ctx fuel m r ch GoString.empty).1,
          execProgLoop ctx fuel m r ch) :=
   GoCore.Machine.execProgLoopOut_eq_execProgLoop
-
-theorem prefix_det :
-    ∀ {ctx : ProgramCtx} {n : Nat} {s σ₁ σ₂ : Store} {c c₁ c₂ : Config}
-    {ch ch₁ ch₂ : Choices} {ls ls' : List StepLabel},
-    Prefix ctx n s c ch ls σ₁ c₁ ch₁ → Prefix ctx n s c ch ls' σ₂ c₂ ch₂ →
-    ls = ls' ∧ σ₁ = σ₂ ∧ c₁ = c₂ ∧ ch₁ = ch₂ :=
-  GoCore.ExecutionStatement.prefix_det
-
-theorem prefix_det_le :
-    ∀ {ctx : ProgramCtx} {m n : Nat} {s σ₁ σ₂ : Store} {c c₁ c₂ : Config}
-    {ch ch₁ ch₂ : Choices} {ls ls' : List StepLabel},
-    Prefix ctx m s c ch ls σ₁ c₁ ch₁ → Prefix ctx n s c ch ls' σ₂ c₂ ch₂ → m ≤ n →
-    ∃ ls₂, ls' = ls ++ ls₂ ∧ Prefix ctx (n - m) σ₁ c₁ ch₁ ls₂ σ₂ c₂ ch₂ :=
-  GoCore.ExecutionStatement.prefix_det_le
-
-theorem applyStmtOp_print :
-    ∀ {ctx : ProgramCtx} {s : Store} {ch : Choices} {newline : Bool} {nt : Nat}
-    {vs : List GoValue} {bytes : GoString},
-    renderPrint newline vs = .ok bytes →
-    applyStmtOp ctx s ch (.print newline) nt vs = .ok (s, ch, [], []) :=
-  GoCore.ExecutionStatement.applyStmtOp_print
-
-theorem stepFn_out_of_printOut? :
-    ∀ {ctx : ProgramCtx} {s s' : Store} {c c' : Config} {ch ch' : Choices}
-    {l : StepLabel} {bytes : GoString},
-    printOut? c = some bytes → stepFn ctx s c ch = .ok (c', s', ch', l) → l.out = [bytes] :=
-  GoCore.ExecutionStatement.stepFn_out_of_printOut?
-
-theorem initPrintRefusal?_eq_none_iff :
-    ∀ {c : Config}, initPrintRefusal? c = none ↔ printOut? c = none :=
-  GoCore.ExecutionStatement.initPrintRefusal?_eq_none_iff
-
-theorem noPrint_of_prefix_silent :
-    ∀ {ctx : ProgramCtx} {n : Nat} {s sf : Store} {c : Config} {ch chf : Choices} {ls : List StepLabel},
-    Prefix ctx n s c ch ls sf (.next .stop) chf → (∀ l ∈ ls, l.out = []) →
-    ∀ (m : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls' : List StepLabel),
-      Prefix ctx m s c ch ls' σ' c' ch' → initPrintRefusal? c' = none :=
-  GoCore.ExecutionStatement.noPrint_of_prefix_silent
-
-theorem runInitConfig_ok_of_prefix_silent :
-    ∀ {ctx : ProgramCtx} {fuel n : Nat} {s sf : Store} {c : Config} {ch chf : Choices} {ls : List StepLabel},
-    Prefix ctx n s c ch ls sf (.next .stop) chf → n ≤ fuel → (∀ l ∈ ls, l.out = []) →
-    runInitConfig ctx fuel s c ch = .ok (sf, chf) :=
-  GoCore.ExecutionStatement.runInitConfig_ok_of_prefix_silent
-
-theorem runPkgInitM_ok_of_prefix_silent :
-    ∀ {ctx : ProgramCtx} {fuel n : Nat} {s s₁ : Store} {ch ch₁ : Choices} {initF : Func} {ls : List StepLabel},
-    findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-    initF.args.size = 0 → initF.results.size = 0 →
-    Prefix ctx n s (.exec initF.body [] (.frame [] [] [] [] .stop initF.id)) ch ls s₁ (.next .stop) ch₁ →
-    n ≤ fuel → (∀ l ∈ ls, l.out = []) →
-    runPkgInitM ctx fuel s ch = .ok (s₁, ch₁) :=
-  GoCore.ExecutionStatement.runPkgInitM_ok_of_prefix_silent
-
--- F5: the init loop's one-step rewriting surface, frozen.
-theorem runInitConfig_unfold :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-    runInitConfig ctx fuel s c ch
-      = (match c with
-         | .next .stop => .ok (s, ch)
-         | .blockedSend _ _ _ => throw .deadlock
-         | .blockedRecv _ _ _ _ _ => throw .deadlock
-         | .blockedSelect _ _ _ => throw .deadlock
-         | .blockedSync _ _ _ _ => throw .deadlock
-         | c =>
-             match initPrintRefusal? c with
-             | some e => throw e
-             | none =>
-               match fuel with
-               | 0 => throw .fuelOut
-               | fuel + 1 => do
-                   let (c', s', choices', _) ← stepFn ctx s c ch
-                   runInitConfig ctx fuel s' c' choices') :=
-  GoCore.ExecutionStatement.runInitConfig_unfold
-
-theorem runInitConfig_blocked :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {c : Config} {ch : Choices},
-    Blocked c → runInitConfig ctx fuel s c ch = .error (.terminal .deadlock) :=
-  GoCore.ExecutionStatement.runInitConfig_blocked
-
-theorem runInitConfig_nonZero :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {c : Config} {ch : Choices},
-    ¬ ZeroCost c → initPrintRefusal? c = none →
-    runInitConfig ctx fuel s c ch =
-      (match fuel with
-       | 0 => .error .fuelOut
-       | f + 1 => (stepFn ctx s c ch).bind fun r => runInitConfig ctx f r.2.1 r.1 r.2.2.1) :=
-  GoCore.ExecutionStatement.runInitConfig_nonZero
-
-theorem runInitConfig_refused :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {c : Config} {ch : Choices} {e : Stop},
-    ¬ ZeroCost c → initPrintRefusal? c = some e → runInitConfig ctx fuel s c ch = .error e :=
-  GoCore.ExecutionStatement.runInitConfig_refused
-
-theorem initPrintRefusal?_zeroCost :
-    ∀ {c : Config}, ZeroCost c → initPrintRefusal? c = none :=
-  GoCore.ExecutionStatement.initPrintRefusal?_zeroCost
 
 /-- The initialiser of the control program: `g = 7` (global cell 0). -/
 def initControlBody : Stmt := .assign (.addr (.global 0)) (.intLit 7 .int)
@@ -713,8 +500,8 @@ theorem init_print_entry_loop_completes_control :
     execStmtLoop ⟨initControl⟩ 4 {} printPosition [] = .ok ({}, []) :=
   rfl
 
-/-- So the two loops DIFFER there and no premise-free EQUATION holds; the dichotomy
-`runInitConfig_cases` is the statement. -/
+/-- So the two loops DIFFER there and no premise-free EQUATION holds (the dichotomy that was the
+statement, `runInitConfig_cases`, was retired with `InitDriverFacts.lean`, 2026-12-01). -/
 theorem init_print_loops_differ_control :
     runInitConfig ⟨initControl⟩ 4 {} printPosition [] ≠ execStmtLoop ⟨initControl⟩ 4 {} printPosition [] := by
   rw [init_print_loop_refuses_control, init_print_entry_loop_completes_control]

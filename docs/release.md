@@ -111,8 +111,11 @@ push rule). Pushing the tag is a separate sign-off.
      export alone; `RUST_MIN_STACK=4G` is ignored (nanoda sizes its worker stacks itself; its help has no stack
      option); the other four kernels and Lean's own accept the same export. That is the report to file upstream.
    - (c) `lake comparator` — the surface kept on main for the raft-proofs customer (every theorem of
-     `Equations.lean`, the G11 family, the `Prefix`/`Finish` laws, the output-fold bridge, `enterFrame_declared`,
-     the `Choices.consumeAt*` laws, the G16 table-monotonicity statements; the count by family is
+     `Equations.lean`, the `Prefix`/`Finish` laws, the output-fold bridge, `enterFrame_declared`,
+     the `Choices.consumeAt*` laws, the G16 table-monotonicity statements, the two dedup certificate theorems, the
+     dead-cell statements, G23's `recoverAtDeferred_none` and `isNormalForTy_interface`, the wide operators'
+     value-form surface and the machine-side theorems it rests on — twelve families since the G11 family left
+     with `InitDriverFacts.lean`, 2026-12-01, `docs/ARCHIVE.md`; the count by family is
      `scripts/gen-contract --check`'s summary line, and this page does not copy it — the shake review of
      2026-10-26 caught a copied figure stale within the train that introduced it) judged against its FROZEN
      challenge `Contract/Challenge.lean` per `comparator.json`

@@ -5,7 +5,7 @@
 # mismatch, not a text diff).
 #
 # From the kept-surface name list that scripts/contract-names.lean reads out of the BUILT
-# environment (the `stepFn_eqns` simp set, the public theorems of InitDriverFacts.lean, the
+# environment (the `stepFn_eqns` simp set, the public theorems of Equations.lean, the
 # named Prefix/Finish, enterFrame, Choices.consumeAt*, output-fold and G16 table-monotonicity laws),
 # this script writes:
 #

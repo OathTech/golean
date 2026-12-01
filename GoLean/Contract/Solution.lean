@@ -2,11 +2,9 @@ import GoLean.Contract.StmtOf
 import GoLean.GoCore.DeadCell
 import GoLean.GoCore.EnumDedupSound
 import GoLean.GoCore.Equations
-import GoLean.GoCore.InitDriverFacts
 import GoLean.GoCore.Machine
 import GoLean.GoCore.Multi
 import GoLean.GoCore.PoolFacts
-import GoLean.GoCore.PoolProjection
 import GoLean.GoCore.Prefix
 import GoLean.GoCore.State
 import GoLean.GoCore.StateEqb
@@ -1649,133 +1647,11 @@ theorem GoLean.Contract.GoCore.Equations.valueAsLoc_nil :
     stmt_of% GoLean.GoCore.Equations.valueAsLoc_nil :=
   GoLean.GoCore.Equations.valueAsLoc_nil
 
-/-! ## g11 (27) -/
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.applyStmtOp_print :
-    stmt_of% GoLean.GoCore.ExecutionStatement.applyStmtOp_print :=
-  GoLean.GoCore.ExecutionStatement.applyStmtOp_print
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.initPrintRefusal?_eq_none_iff :
-    stmt_of% GoLean.GoCore.ExecutionStatement.initPrintRefusal?_eq_none_iff :=
-  GoLean.GoCore.ExecutionStatement.initPrintRefusal?_eq_none_iff
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.initPrintRefusal?_zeroCost :
-    stmt_of% GoLean.GoCore.ExecutionStatement.initPrintRefusal?_zeroCost :=
-  GoLean.GoCore.ExecutionStatement.initPrintRefusal?_zeroCost
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.noPrint_of_prefix_silent :
-    stmt_of% GoLean.GoCore.ExecutionStatement.noPrint_of_prefix_silent :=
-  GoLean.GoCore.ExecutionStatement.noPrint_of_prefix_silent
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.prefix_det :
-    stmt_of% GoLean.GoCore.ExecutionStatement.prefix_det :=
-  GoLean.GoCore.ExecutionStatement.prefix_det
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.prefix_det_le :
-    stmt_of% GoLean.GoCore.ExecutionStatement.prefix_det_le :=
-  GoLean.GoCore.ExecutionStatement.prefix_det_le
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_blocked :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_blocked :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_blocked
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_cases :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_cases :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_cases
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_deadlock_iff :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_deadlock_iff :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_deadlock_iff
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_eq_execStmtLoop :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_eq_execStmtLoop :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_eq_execStmtLoop
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_fuelOut_iff :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_fuelOut_iff :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_fuelOut_iff
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_nonZero :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_nonZero :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_nonZero
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_execStmtLoop :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_ok_execStmtLoop :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_ok_execStmtLoop
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_iff :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_iff_execStmtLoop :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff_execStmtLoop :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff_execStmtLoop
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_noPrint :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_ok_noPrint :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_ok_noPrint
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_of_prefix_silent :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_ok_of_prefix_silent :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_ok_of_prefix_silent
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_prefix :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_ok_prefix :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_ok_prefix
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_panic_iff :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_panic_iff :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_panic_iff
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_refused :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_refused :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_refused
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_unfold :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runInitConfig_unfold :=
-  GoLean.GoCore.ExecutionStatement.runInitConfig_unfold
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_cases :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_cases :=
-  GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_cases
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_iff :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_iff :=
-  GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_iff
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_of_prefix_silent :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_of_prefix_silent :=
-  GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_of_prefix_silent
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_prefix :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_prefix :=
-  GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_prefix
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_some :
-    stmt_of% GoLean.GoCore.ExecutionStatement.runPkgInitM_some :=
-  GoLean.GoCore.ExecutionStatement.runPkgInitM_some
-
-theorem GoLean.Contract.GoCore.ExecutionStatement.stepFn_out_of_printOut? :
-    stmt_of% GoLean.GoCore.ExecutionStatement.stepFn_out_of_printOut? :=
-  GoLean.GoCore.ExecutionStatement.stepFn_out_of_printOut?
-
-/-! ## pool (6) -/
+/-! ## pool (3) -/
 
 theorem GoLean.Contract.GoCore.Machine.execProgLoopOut_snd :
     stmt_of% GoLean.GoCore.Machine.execProgLoopOut_snd :=
   GoLean.GoCore.Machine.execProgLoopOut_snd
-
-theorem GoLean.Contract.GoCore.Machine.execProgLoopOut_single :
-    stmt_of% GoLean.GoCore.Machine.execProgLoopOut_single :=
-  GoLean.GoCore.Machine.execProgLoopOut_single
-
-theorem GoLean.Contract.GoCore.Machine.execProgLoopOut_single_prefix :
-    stmt_of% GoLean.GoCore.Machine.execProgLoopOut_single_prefix :=
-  GoLean.GoCore.Machine.execProgLoopOut_single_prefix
-
-theorem GoLean.Contract.GoCore.Machine.seqOut_of_prefix :
-    stmt_of% GoLean.GoCore.Machine.seqOut_of_prefix :=
-  GoLean.GoCore.Machine.seqOut_of_prefix
 
 theorem GoLean.Contract.GoCore.Machine.execProgLoopOut_eq_execProgLoop :
     stmt_of% GoLean.GoCore.Machine.execProgLoopOut_eq_execProgLoop :=

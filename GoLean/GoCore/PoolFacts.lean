@@ -35,8 +35,11 @@ NOT re-homed, because their closures reach the relation: `stepMulti_sound`, `ste
 (PoolTrace). The relation-free kept set was computed, not chosen: every candidate whose closure
 (types and proof bodies, generated auxiliaries judged by their parent) left the tip's
 environment plus the candidates themselves was dropped, to a fixpoint. The sequential-to-pool
-PROJECTIONS of `PoolProjection.lean`, relation-free in full, are restored under their own name
-(they import `Prefix.lean`, which this module sits below).
+PROJECTIONS of `PoolProjection.lean`, relation-free in full, were restored under their own name
+beside this module on 2026-10-21 and RETIRED 2026-12-01 (lane gate/coherence-1201, an [AGENT]
+proposal for the owner's confirmation; docs/ARCHIVE.md, tag coherence/last-main-2026-12-01).
+This module is kept because `ExecutionStatement.lean` and `EnumDedupStreams.lean` import it; no
+consumer of its bridge theorems is known as of 2026-12-01 (docs/surfaces.md).
 -/
 
 namespace GoLean.GoCore.Machine
@@ -1141,8 +1144,8 @@ pool through `execProgLoopOut` (`Multi.lean`), `execProgLoop` with the pool's `S
 events folded in step order onto an accumulator. THE BRIDGE the customer consumes is
 `execProgLoopOut_snd` (`Multi.lean`, since 2026-09-05, commit `6a73d02d`): the OUTCOME component IS
 `execProgLoop`;
-the output content on one goroutine is the sequential labels' fold (`execProgLoopOut_single`,
-`execProgLoopOut_single_prefix`, `seqOut_of_prefix`; `PoolProjection.lean`). Beside them, an
+the output content on one goroutine was the sequential labels' fold (`execProgLoopOut_single`,
+`execProgLoopOut_single_prefix`, `seqOut_of_prefix`; `PoolProjection.lean`, retired 2026-12-01). Beside it, an
 ACCUMULATOR LAW (review F1: a law about the driver, not the bridge — every CLI call site passes
 `GoString.empty`): `execProgLoopOut_acc` says the output component is the accumulator followed by
 the run's own fold from the empty string (the fold only appends), and

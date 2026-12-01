@@ -28,8 +28,8 @@ inclusion would not say that; a sublist (order kept) plus KEY UNIQUENESS in the 
 (`TablesKeyed`): the whole's first match for a key is its only row with that key, hence the kept
 row. The native decoder enforces every uniqueness the proof relies on (`NativeToIR.lean`:
 duplicate function ids, duplicate method-set keys and duplicate promotion keys refuse at the
-wire boundary; the admission profile `Admission.lean` re-checks function keys on its own
-entry), and the two Go-level facts (a member is declared on `T` or on `*T`, never both; a
+wire boundary; the admission profile `Admission.lean`, retired 2026-12-01, re-checked function
+keys on its own entry), and the two Go-level facts (a member is declared on `T` or on `*T`, never both; a
 promotion record never names a member the carrier declares) are what `go/types` guarantees and
 `validatePromotion` re-checks; every concrete receiver is a method CARRIER (`methodReceiverAgrees`)
 — but THIS module proves nothing about the decoder: the facts are PREMISES of the relation, and a

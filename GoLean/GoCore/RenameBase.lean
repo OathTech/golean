@@ -1,4 +1,5 @@
-import GoLean.GoCore.RenameEnv
+import GoLean.GoCore.RenamePick
+import GoLean.GoCore.RenameDispatch
 
 /-!
 # Renaming addresses: the base case, and small facts for a consumer

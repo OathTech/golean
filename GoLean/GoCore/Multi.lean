@@ -421,8 +421,8 @@ def exitOrRefusal {α : Type} (s : Store) (threads : Array Thread) (out : α) :
   | .error e => .error e
 
 /-- A pool whose only goroutine is main at its terminal has nothing parked:
-the main-exit classification is main's outcome (the single-goroutine
-projections, `PoolProjection.front_terminal`). -/
+the main-exit classification is main's outcome (used by the single-goroutine
+projections of `PoolProjection.lean`, retired 2026-12-01: docs/ARCHIVE.md). -/
 theorem exitOrRefusal_single_terminal {α : Type} {σ : Store} {out : α} :
     exitOrRefusal ctx σ #[.running (.next .stop) none] out = .ok out := rfl
 

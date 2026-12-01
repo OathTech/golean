@@ -35,7 +35,7 @@ mutual
 references a body consumes (∩ the graph's binder cells = its VALUE
 dependencies) and the admitted stable reads of source locals. Total; no
 constructor catch-all (adding syntax requires choosing its traversal —
-the `AdmissionIndices` discipline). -/
+the discipline of the retired `AdmissionIndices.lean`, docs/ARCHIVE.md). -/
 def Expr.names : Expr → List VarId
   | .var id | .ref id => [id]
   | .nil _ | .intLit _ _ | .floatLit _ _ _ | .stringLit _ | .boolLit _
@@ -167,8 +167,8 @@ mutual
 /-- The local NAMES a statement's expressions and assignees mention — the
 reads and stores of a sweep's completion statement `thenB` (declarations
 are not mentions). Total; no constructor catch-all (adding syntax requires
-choosing its traversal — the `AdmissionIndices` discipline; the case list
-mirrors `Admission.stmtIndices`). Consumed by `UnseqGraph.unproducedConsumer?`
+choosing its traversal — the discipline of the retired `AdmissionIndices.lean`,
+whose `stmtIndices` case list this one mirrored; docs/ARCHIVE.md). Consumed by `UnseqGraph.unproducedConsumer?`
 (audit F1, 2026-09-16). -/
 def Stmt.names : Stmt → List VarId
   | .seqn ss => stmtListNames ss.toList

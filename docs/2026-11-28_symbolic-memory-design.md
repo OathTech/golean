@@ -227,6 +227,13 @@ themselves, and at a frame entry their upper store grows by fewer cells than the
 both-sides-grow-by-k statement is not one they can apply. So nothing in §7 has a waiting
 consumer; all of it is GoLean's own step and run theorems.
 
+**RETIRED 2026-12-01 ([AGENT] proposal, lane `gate/coherence-1201`, for the owner's confirmation at
+the merge ask):** the built part named above, `GoLean/GoCore/RenameEnv.lean`, left the build — §8
+records that nothing of §7 has a consumer. It is revived from the tag
+`coherence/last-main-2026-12-01` (`docs/ARCHIVE.md`, «Retired 2026-12-01»): restore the file and
+its import in `GoLean.lean`; `RenameBase.lean` no longer imports it. The text below still names
+its definitions (`LocalEnv.rename`, `Grows`, `enterFrame_sim`) as the proposal's vocabulary.
+
 **PAUSED 2026-11-30 ([USER]):** no more of §7 is built until the customer has reported what it
 consumed and what it needs. Decisions 9 to 11 stay open and need answers only if the step is taken up.
 

@@ -9,7 +9,6 @@ import GoLean.GoCore.Locals
 import GoLean.GoCore.EnumSpec
 import GoLean.GoCore.EnumDedupCheck
 import GoLean.GoCore.MachineEqb
-import GoLean.GoCore.Admission
 -- Typed-consumer sprint additive layer (landing chunk L1, 2026-09-07): the two
 -- consumer-free helper modules are wired here so the default build elaborates them.
 import GoLean.GoCore.Declaration

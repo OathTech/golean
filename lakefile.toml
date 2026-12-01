@@ -25,7 +25,7 @@ version = "0.1.0"
 # scripts/ci checks this split both ways from the built .ilean files: a
 # main-free library that is not default FAILS, a default executable or
 # main-bearing library FAILS.
-defaultTargets = ["GoLean", "TestsData", "AdmissionTests", "GoCoreAuditTests", "MethodIdentityTests", "EquationTests"]
+defaultTargets = ["GoLean", "TestsData", "GoCoreAuditTests", "MethodIdentityTests", "EquationTests"]
 
 [[lean_lib]]
 name = "GoLean"
@@ -48,10 +48,6 @@ root = "Tests.GoCoreEval"
 # Every Tests module has library ownership, including the eval executable root.
 name = "EvalTests"
 globs = ["Tests.GoCoreEval"]
-
-[[lean_lib]]
-name = "AdmissionTests"
-globs = ["Tests.GoCoreAdmissionFixture", "Tests.GoCoreAdmission"]
 
 [[lean_lib]]
 # Separate I1 declaration schema; no production lowering or Iris dependency.

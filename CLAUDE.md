@@ -74,7 +74,12 @@ coherence proofs — the per-step soundness/completeness, the pool half
 soundness modules — are retired from the build; the last main carrying
 them is tag `relational/last-main-2026-10-20`, the archive entry is
 `docs/ARCHIVE.md`. What stays on main as a supported surface for the
-raft-proofs customer (owner input, 2026-10-20, relayed): `Prefix`/`Finish`
+raft-proofs customer (owner input, 2026-10-20, relayed; as of 2026-12-01
+that customer consumes golean only on its lifting line — branch
+`lift/clean-rung1-1126`, package `raft-dataflow-check` — its
+Go-simulation package, which asked for G9–G19, being archived there
+since 2026-11-12; who uses which surface, and what has no consumer, is
+`docs/surfaces.md`): `Prefix`/`Finish`
 (`GoLean/GoCore/ExecutionStatement.lean`, proofs in `Prefix.lean` — the
 counted, choice-threaded prefix closure over `stepFn`, the finishing
 classification with its five endings, the fuel bridges, choice replay by
@@ -85,11 +90,16 @@ successor: a partial-correctness boundary, wording [USER]-approved
 (`Equations.lean`, `EquationsAttr.lean`: one proved lemma per `stepFn`
 arm, kept usable by `scripts/check-equations`'s client check), with
 their support closure `StepFnFacts.lean` (the kept part of
-`MachineSound.lean`, unchanged), and — fix round F1, 2026-10-21, pending the
-owner's ruling — the relation-free single-goroutine pool bridge and
-projections (`PoolFacts.lean`, `PoolProjection.lean`: `execProgLoop_single`,
-`single_embedding`, `program_run_iff`, `observation_iff`, …), stated over the
-executable driver only. No relation, no coherence theorem and no
+`MachineSound.lean`, unchanged), and — fix round F1, 2026-10-21 — the
+relation-free single-goroutine pool bridge (`PoolFacts.lean`:
+`execProgLoop_single`, `program_run_iff`, `observation_iff`, …, with
+`single_embedding` in `Prefix.lean`), stated over the executable driver
+only: kept for its importers (`ExecutionStatement`, `EnumDedupStreams`),
+its bridge theorems having no consumer; the projections of
+`PoolProjection.lean` were retired 2026-12-01 with `InitDriverFacts.lean`
+(G11), `RenameEnv.lean` and the `Admission*` family, no consumer found
+([AGENT] proposal, lane `gate/coherence-1201`, for the owner's confirmation
+at the merge ask; tag `coherence/last-main-2026-12-01`, `docs/ARCHIVE.md`). No relation, no coherence theorem and no
 relation-level pool statement is in the build; setup is a premise (its
 no-globals, no-initializer case is the equation `runProgramSetup_noInit`)
 and init-time printing is refused. (3):
@@ -210,15 +220,15 @@ Everything else is untrusted tooling.
   (`scripts/check-lake-check`, about four minutes: the toolchain's build +
   export + kernel replay + non-standard-axiom refusal over the default
   targets, which are the main-free libraries `GoLean`, `TestsData`,
-  `AdmissionTests`, `GoCoreAuditTests`, `MethodIdentityTests`,
+  `GoCoreAuditTests`, `MethodIdentityTests`,
   `EquationTests` — the executables and the `main`-bearing test libraries
   are built by name, [USER] 2026-10-21, backlog row 42; the last two
   default since 2026-10-25, their `main`s turned into build-time checks,
   [USER] 2026-10-25, row 42's follow-up; sandboxed where `bwrap` can start,
   `--inadvisably-no-sandbox` where it cannot, saying which) and `lake
-  comparator` (`scripts/check-comparator`, about 30 s: the 536 statements
+  comparator` (`scripts/check-comparator`, about 30 s: the 506 statements
   of the surface kept on main for the raft-proofs customer — every theorem
-  of `Equations.lean`, the G11 family, the `Prefix`/`Finish` laws, the
+  of `Equations.lean`, the `Prefix`/`Finish` laws, the
   output-fold bridge, `enterFrame_declared`, the `Choices.consumeAt*` laws,
   the thirteen G16 table-monotonicity statements, the two dedup
   certificate theorems `checkCert_slowObs`/`checkCertM_slowObs` (2026-10-26), the
@@ -228,7 +238,9 @@ Everything else is untrusted tooling.
   statements of the wide operators' value-form surface (`WideValue.lean`, `WideValueFacts.lean`;
   the surface directed and its equations approved for the contract by the [USER] 2026-11-27, the
   list of further statements [AGENT]'s, row 64; with twelve existing machine-side theorems that
-  surface rests on, [USER] 2026-11-28, row 65) —
+  surface rests on, [USER] 2026-11-28, row 65; 536 until 2026-12-01, when the
+  G11 family's 27 and the three `PoolProjection.lean` statements of the
+  output-fold bridge left with their modules) —
   FROZEN as text in
   `Contract/Challenge.lean`, judged against GoLean's
   own theorems through the generated aliases of
@@ -320,7 +332,8 @@ and the seeded-heap design `docs/2026-10-09_seeded-heap-design.md`;
 the batched-window charter `docs/2026-09-23_batched-window-charter.md`
 and its window plan closed with the 2026-10-03 offer · The index of
 living documents: `docs/README.md` · The semantics overview:
-`docs/semantics-overview.md` · The CLI, wire and observation formats:
+`docs/semantics-overview.md` · What is offered beyond the interpreter,
+who uses each part and what has no consumer: `docs/surfaces.md` · The CLI, wire and observation formats:
 `docs/cli.md` · The earlier whole roadmap (dated, indexed by package;
 §7 = the review's dispositions): `docs/2026-09-05_master-plan.md` · The independent project
 gate audit (2026-09-05, verdict + F1–F13 + Gates A–D):

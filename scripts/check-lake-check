@@ -22,7 +22,7 @@
 # fast tier: no bwrap, 9.1 s at 4 threads (6.8 s at 8), and it checks the on-disk olean set against the module set, which
 # `lake check` (exporting what the default targets import) does not; `lake check` in turn
 # covers the default test libraries' modules (the pins in Tests/GoCoreContract.lean, the audit
-# harness, the admission facts), which the `GoLean`-prefix replay does not.
+# harness), which the `GoLean`-prefix replay does not.
 #
 # Fail closed: any nonzero exit of `lake check` is a FAIL that names the toolchain's first error
 # line; a run that prints no acceptance line («… kernel accepts …») or no axiom verdict («Uses

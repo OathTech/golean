@@ -39,8 +39,6 @@ import GoLean.GoCore.Machine
 import GoLean.GoCore.Multi
 import GoLean.GoCore.ExecutionStatement
 import GoLean.GoCore.PoolFacts
-import GoLean.GoCore.PoolProjection
-import GoLean.GoCore.InitDriverFacts
 import GoLean.GoCore.TableMonotonicity
 import Lean
 

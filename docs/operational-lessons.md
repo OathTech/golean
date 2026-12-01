@@ -807,7 +807,8 @@ EVERY default module into one environment, so on the 2026-10-12 lakefile
 `main` for `lean --run` — it stopped at the second `main` («import
 Tests.GoCoreEval failed, environment already contains 'main' from Main»),
 sandboxed or not. The landed arrangement: `defaultTargets` is the
-main-free LIBRARIES only — `GoLean`, `TestsData`, `AdmissionTests`,
+main-free LIBRARIES only — `GoLean`, `TestsData`, `AdmissionTests`
+(retired 2026-12-01 with the `Admission*` modules, `docs/ARCHIVE.md`),
 `GoCoreAuditTests` — and the gate builds every declared target by name
 (`scripts/ci` parses `lakefile.toml` for the list and FAILS the build step
 on a shape it cannot parse: an unknown key, a wildcard glob, a nameless

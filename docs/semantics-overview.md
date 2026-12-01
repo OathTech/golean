@@ -180,25 +180,13 @@ is `runProgramSetupM` / `seedGlobals` (`StepFn.lean`); its no-globals, no-initia
 equation `runProgramSetup_noInit` (`Equations.lean`). The general setup equations and the
 seeded-heap statements (`SetupStatement.lean`/`SetupSound.lean`) were retired with the
 relational layer. The package initialiser's own driver `runInitConfig` (the loop with the init-phase
-print guard `initPrintRefusal?`) is related to this surface by `GoLean/GoCore/InitDriverFacts.lean`
-(2026-10-21, raft-proofs G11): `runInitConfig_cases` says, with no premise, that the init loop either
-equals `execStmtLoop` (no configuration reachable within the fuel is a print position) or refuses by
-name at a reachable print position, so a successful initialisation is a `Prefix` of `$pkginit`'s body
-to `.next .stop` (`runInitConfig_ok_prefix`, `runPkgInitM_ok_cases`); under the no-print premise the
-G-R4 family of 2026-10-05 holds as then stated (`runInitConfig_eq_execStmtLoop`, the four
-`runInitConfig_*_iff`, `runPkgInitM_some`/`_ok_iff`). The converse from one witnessed run is
-`runPkgInitM_ok_of_prefix_silent`: a `Prefix` of `$pkginit`'s body to `.next .stop` within the fuel
-whose labels all have `out = []` is a successful `runPkgInitM` (through `stepFn_out_of_printOut?` —
-a successful step at a print position carries its bytes on the label — and `stepFn`'s functionality;
-the `Prefix` determinism laws `prefix_det`/`prefix_det_le` ship beside it for the customer and are
-not used by it). Scope: the converse delivers `runPkgInitM … = .ok (s₁, ch₁)`; the customer's
-`Seeded` is over `runProgramSetupSeededM`, which after `runPkgInitM` continues with `seedCells`,
-`resolveSeedArgs`, `bindParams`, `allocDecls` and `pinResultLocs` and has no equation on main — G11
-as asked is met, and the remaining distance to `Seeded` is their R8 symbolic work as their design
-prices it. Stated gap: the opposite direction, from a successful init run to silent labels,
-would need the off-apply emptiness lemma `printOut? c = none → stepFn ctx s c ch = .ok (c', s', ch', l)
-→ l.out = []`, a whole-`stepFn` case analysis that is not on main; what a successful run gives is the
-config-form `runInitConfig_ok_noPrint`.
+print guard `initPrintRefusal?`) has no theorem on main relating it to this surface: the G11 family
+of `GoLean/GoCore/InitDriverFacts.lean` (2026-10-21 — the premise-free dichotomy
+`runInitConfig_cases` between «equals `execStmtLoop`» and «refuses by name at a reachable print
+position», the G-R4 family under the no-print premise, the silent-run converse
+`runPkgInitM_ok_of_prefix_silent`, the `Prefix` determinism laws `prefix_det`/`prefix_det_le`) was
+retired 2026-12-01 with no consumer on any raft-proofs branch (`docs/ARCHIVE.md`, tag
+`coherence/last-main-2026-12-01`; `docs/surfaces.md`).
 
 ## 5. The goroutine pool
 
@@ -213,22 +201,23 @@ build. What IS in the build, relation-free and over the executable driver only (
 2026-10-21, fix round F1): the **single-goroutine bridge** — `execProgLoop_single` and
 `single_embedding` (a one-goroutine pool run of `execProgLoop` is the sequential run at fuel plus
 `seqOpCount`), `stepMulti_single`/`stepThread_single`, `execProgLoop_aborted` (`PoolFacts.lean`);
-the sequential-to-pool **projections** carrying output and terminals across
-(`execProgLoopOut_single_wide`/`_prefix`/`_terminal`, `pool_run_single_prefix`, `seqOut_of_prefix`;
-`PoolProjection.lean`); and the driver trace and **observation vocabulary** (`Pool.Run`,
+and the driver trace and **observation vocabulary** (`Pool.Run`,
 `run_iff`, `ProgramRun`, `program_run_iff`, `Observation`, `observation_iff`,
 `refusal_is_not_observation`, `fuel_is_not_observation`; `PoolFacts.lean`). The chain
 `Prefix → execStmtLoop (run_ok_iff) → execProgLoop (single_embedding) → runProgramPoolOutM
 (program_bridge)` therefore holds end to end for one goroutine. The bridge from `execProgLoop` to
 the CLI's output-folding driver `execProgLoopOut` (raft-proofs G9) is `execProgLoopOut_snd`
-(`Multi.lean`): the outcome component of `execProgLoopOut` IS `execProgLoop`; the output content on
-one goroutine is `execProgLoopOut_single_prefix` (the `Prefix` labels' fold). `execProgLoopOut_snd`
-(on main since 2026-09-05, commit `6a73d02d`) is pinned and required since 2026-10-21;
-`execProgLoopOut_single_prefix`, `execProgLoopOut_single` and `seqOut_of_prefix` are required by the
-core audit (by name, not pinned — their statements live in the kept module `PoolProjection.lean`). An accumulator law was added beside them: `execProgLoopOut_acc`
+(`Multi.lean`): the outcome component of `execProgLoopOut` IS `execProgLoop` (on main since
+2026-09-05, commit `6a73d02d`; pinned and required since 2026-10-21). An accumulator law sits beside
+it: `execProgLoopOut_acc`
 (`PoolFacts.lean`: the output component is the accumulator followed by the run's own fold from the
 empty string — the fold only appends; the CLI always starts from `GoString.empty`) and its pair form
-`execProgLoopOut_eq_execProgLoop`.
+`execProgLoopOut_eq_execProgLoop`. The sequential-to-pool **projections** carrying output and
+terminals across (`PoolProjection.lean`: `execProgLoopOut_single_wide`/`_prefix`/`_terminal`,
+`pool_run_single_prefix`, `seqOut_of_prefix` — the output CONTENT on one goroutine as the `Prefix`
+labels' fold) were retired 2026-12-01 with no consumer (`docs/ARCHIVE.md`, tag
+`coherence/last-main-2026-12-01`); no theorem on main now relates the pool's printed output to the
+sequential labels.
 
 ## 6. The choice tape
 
@@ -295,11 +284,9 @@ end) left the build with the relational layer on 2026-10-20 (tag
 `Prefix`/`Finish` (§4) and the `stepFn_eqns` equation library (`Equations.lean`,
 `EquationsAttr.lean`), gated by `scripts/check-equations`: the client `Tests/EquationClient.lean`
 proves its facts from the equations alone, every equation is enrolled, and `stepFn` is never
-unfolded. Two additions for the raft-proofs customer (backlog row 47, 2026-10-21), each pinned
-verbatim in `Tests/GoCoreContract.lean` §D and required by the core audit: `runInitConfig_cases`
-(`InitDriverFacts.lean`) relates the initialiser's driver to `execStmtLoop` and `Prefix` up to the
-init-phase print refusal, with no premise, so the seeded entry's initialisation is a `Prefix`
-(G11), with `runPkgInitM_ok_of_prefix_silent` as the converse from one witnessed silent run;
+unfolded. An addition for the raft-proofs customer (backlog row 47, 2026-10-21), pinned
+verbatim in `Tests/GoCoreContract.lean` §D and required by the core audit (its companion of the same
+row, the G11 init-driver family of `InitDriverFacts.lean`, was retired 2026-12-01, §4):
 `execProgLoopOut_snd` (`Multi.lean`) is the G9 bridge — the outcome of the CLI's output-folding driver
 is `execProgLoop` — now pinned, with `execProgLoopOut_acc`/`execProgLoopOut_eq_execProgLoop`
 (`PoolFacts.lean`) as an accumulator law beside it. A third addition (backlog row 48, 2026-10-23,
@@ -371,14 +358,20 @@ temporaries, unaffected.
 Since 2026-10-23 (release-readiness row 43, [USER]-ruled) that kept surface is a COMPARATOR
 CONTRACT: `Contract/Challenge.lean` restates every one of its theorems (the count by family is
 `scripts/gen-contract --check`'s summary line, which this page does not copy: the shake review
-of 2026-10-26 caught the copied figure stale within the train that introduced it) — every theorem of
-`Equations.lean` (the `signalStep_*` rows,
+of 2026-10-26 caught the copied figure stale within the train that introduced it) — in twelve families (`scripts/contract-names.lean` reads the list from the built environment and
+documents each): `eqns`, every theorem of `Equations.lean` (the `signalStep_*` rows,
 `runProgramSetup_noInit`, the `allocDecls_*`/`bindParams_*`/`setup_*` facts and the rest are plain
-theorems of the module), the 27 public theorems of `InitDriverFacts.lean` (G11), the five
-`Prefix`/`Finish` laws above, the six output-fold statements, `enterFrame_declared`, the fourteen
-`Choices.consumeAt*` laws and, since 2026-10-25, the thirteen G16 table-monotonicity statements above
-(the list, read from the built environment: `scripts/contract-names.lean`)
-— as frozen text with `sorry` holes, under alias names `GoLean.Contract.<rest>`; the generated
+theorems of the module); `prefix`, the five `Prefix`/`Finish` laws above; `pool`, the three
+output-fold statements (`execProgLoopOut_snd`, `_acc`, `_eq_execProgLoop`); `enterFrame`
+(`enterFrame_declared`); `consumeAt`, the fourteen `Choices.consumeAt*` laws; `g16`, the thirteen
+table-monotonicity statements above (since 2026-10-25); `dedup`, the two certificate theorems
+(2026-10-26); `deadcell`, the ninety dead-cell statements (2026-11-24); `recover` and `iface`, one
+statement each (G23, 2026-11-25); `widevalue`, the forty-seven statements of the wide operators'
+value forms, and `widemachine`, the twelve machine-side theorems they rest on (2026-11-28). The G11
+family (27 statements) and the three `PoolProjection.lean` statements of `pool` left the contract
+with their modules on 2026-12-01. Who uses which family is the per-family table of
+`docs/surfaces.md`. All of it is held
+as frozen text with `sorry` holes, under alias names `GoLean.Contract.<rest>`; the generated
 `GoLean/Contract/Solution.lean` presents GoLean's own theorems under the same names with their own
 types; and `lake comparator` (`comparator.json` at the root; the `--diff`-tier speedbump
 `scripts/check-comparator`, the claim-point run of `docs/release.md` §3) judges that each statement
@@ -405,8 +398,8 @@ the relational imports. The last offer is `docs/2026-10-03_offer-to-logic-team.m
 - **Printing during package initialization is refused** (`initPrintRefusal?`, `Machine.lean`).
 - **`NoRefusal` and the sequential classification apply to the sequential driver only.** A `go`
   statement leaves that domain. No relation-level pool statement is in the build; the pool
-  statements that are (§5: the single-goroutine bridge and projections, the driver's run and
-  observation vocabulary — `PoolFacts.lean`, `PoolProjection.lean`) are stated over the executable
+  statements that are (§5: the single-goroutine bridge, the driver's run and
+  observation vocabulary — `PoolFacts.lean`) are stated over the executable
   pool driver alone, and `NoRefusal` and the sequential classification do not extend to a run with
   a `go` statement.
 - **Concurrency granularity.** The machine steps at its own granularity. Some wide operations

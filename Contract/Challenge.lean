@@ -5,8 +5,6 @@ import GoLean.GoCore.Machine
 import GoLean.GoCore.Multi
 import GoLean.GoCore.ExecutionStatement
 import GoLean.GoCore.PoolFacts
-import GoLean.GoCore.PoolProjection
-import GoLean.GoCore.InitDriverFacts
 import GoLean.GoCore.TableMonotonicity
 import GoLean.GoCore.DeadCell
 import GoLean.GoCore.WideValue
@@ -33,7 +31,12 @@ certificate theorems (2026-10-26); 475 since 2026-11-24 with the ninety dead-cel
 the end of this file); 477 since 2026-11-25 with G23's `recoverAtDeferred_none` (family `recover`)
 and `isNormalForTy_interface` (family `iface`); 524 since 2026-11-28 with the forty-seven
 statements of the wide operators' value-form surface (family `widevalue`); 536 the same day with
-twelve existing machine-side theorems that surface rests on (family `widemachine`). The equation family is EVERY public theorem of
+twelve existing machine-side theorems that surface rests on (family `widemachine`); 506 since
+2026-12-01, when the G11 family (27 statements, `InitDriverFacts.lean`) and the three
+`PoolProjection.lean` statements of the output-fold bridge (`execProgLoopOut_single`,
+`execProgLoopOut_single_prefix`, `seqOut_of_prefix`) were retired with their modules (lane
+`gate/coherence-1201`, an [AGENT] proposal for the owner's confirmation at the merge ask: no
+consumer on any raft-proofs branch; `docs/ARCHIVE.md`, tag `coherence/last-main-2026-12-01`). The equation family is EVERY public theorem of
 `Equations.lean` (300 since lane `core/g16-raise-mark-1023`; 234 of them `@[stepFn_eqns]` simp-set members — the customer's rewriting
 library is the module, and its `signalStep_*` rows, `runProgramSetup_noInit`, the
 `allocDecls_*`/`bindParams_*`/`setup_*` facts and the rest are plain theorems there): widened
@@ -97,13 +100,13 @@ constant.
 * **Imports: the vocabulary.** The executable core (`State`, `Machine`, `Multi`) and the
   definitions the statements name (`Prefix`/`Finish`/`FinishOutcome`/`replays`/`ZeroCost`/
   `Blocked` in ExecutionStatement.lean; `transferable`/`seqOpCount` in PoolFacts.lean;
-  `seqOut`/`outFold` in PoolProjection.lean; `initPrintRefusal?` in Machine.lean;
   `ProgramCtx.SubTables` and the lookups it governs in TableMonotonicity.lean, since 2026-10-25).
-  InitDriverFacts.lean is imported for one reason: two of its statements contain a `match`,
-  which mints an auxiliary matcher constant per module (the cache behind
-  `Lean.Meta.Match.mkMatcherAuxDefinition` is module-local), so the challenge names the kept
-  theorem's own matcher (`runInitConfig_unfold.match_3`, printed with `pp.match false`);
-  `enterFrame_declared` likewise names `enterFrame.plan.match_5` from Machine.lean. Importing a
+  A statement that contains a `match` names the kept theorem's own auxiliary matcher constant,
+  minted per module (the cache behind `Lean.Meta.Match.mkMatcherAuxDefinition` is module-local)
+  and printed with `pp.match false`: `enterFrame_declared` names `enterFrame.plan.match_5` from
+  Machine.lean. (`PoolProjection.lean` — `seqOut`/`outFold` — and `InitDriverFacts.lean`, once
+  imported for `runInitConfig_unfold.match_3`, left the import list with their statements,
+  2026-12-01.) Importing a
   proof module is harmless under alias names; the circularity guard is the textual ban above.
 * **Definitions are shared, not frozen — and the in-repo freeze is of the TEXT.** Every
   definition a statement reaches is compared for exact equality between the two exports —
@@ -3621,326 +3624,6 @@ theorem GoLean.Contract.GoCore.Equations.valueAsLoc_nil :
     valueAsLoc GoValue.nil = Except.error (Stop.panic nilDerefPanicText)
     := sorry
 
-/-! ## GoLean.GoCore.InitDriverFacts -/
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.applyStmtOp_print` (GoLean.GoCore.InitDriverFacts) -/
--- `.ok` in the source's dot-form: the printed `Except.ok (…)` elaborates a tuple's `AccessTrace`
--- component as `List MemEvent` (definitionally, not syntactically, the kept statement).
-theorem GoLean.Contract.GoCore.ExecutionStatement.applyStmtOp_print :
-    ∀ {ctx : ProgramCtx} {s : Store} {ch : Choices} {newline : Bool} {nt : Nat} {vs : List GoValue}
-      {bytes : GoString},
-      renderPrint newline vs = .ok bytes →
-        applyStmtOp ctx s ch (StmtOp.print newline) nt vs = .ok (s, ch, [], [])
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.initPrintRefusal?_eq_none_iff` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.initPrintRefusal?_eq_none_iff :
-    ∀ {c : Config}, initPrintRefusal? c = none ↔ printOut? c = none
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.initPrintRefusal?_zeroCost` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.initPrintRefusal?_zeroCost :
-    ∀ {c : Config}, ZeroCost c → initPrintRefusal? c = none
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.noPrint_of_prefix_silent` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.noPrint_of_prefix_silent :
-    ∀ {ctx : ProgramCtx} {n : Nat} {s sf : Store} {c : Config} {ch chf : Choices} {ls : List StepLabel},
-      Prefix ctx n s c ch ls sf (Config.next Cont.stop) chf →
-        (∀ (l : StepLabel), l ∈ ls → l.out = []) →
-          ∀ (m : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls' : List StepLabel),
-            Prefix ctx m s c ch ls' σ' c' ch' → initPrintRefusal? c' = none
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.prefix_det` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.prefix_det :
-    ∀ {ctx : ProgramCtx} {n : Nat} {s σ₁ σ₂ : Store} {c c₁ c₂ : Config} {ch ch₁ ch₂ : Choices}
-      {ls ls' : List StepLabel},
-      Prefix ctx n s c ch ls σ₁ c₁ ch₁ →
-        Prefix ctx n s c ch ls' σ₂ c₂ ch₂ → ls = ls' ∧ σ₁ = σ₂ ∧ c₁ = c₂ ∧ ch₁ = ch₂
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.prefix_det_le` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.prefix_det_le :
-    ∀ {ctx : ProgramCtx} {m n : Nat} {s σ₁ σ₂ : Store} {c c₁ c₂ : Config} {ch ch₁ ch₂ : Choices}
-      {ls ls' : List StepLabel},
-      Prefix ctx m s c ch ls σ₁ c₁ ch₁ →
-        Prefix ctx n s c ch ls' σ₂ c₂ ch₂ →
-          m ≤ n → ∃ (ls₂ : List StepLabel), ls' = ls ++ ls₂ ∧ Prefix ctx (n - m) σ₁ c₁ ch₁ ls₂ σ₂ c₂ ch₂
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_blocked` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_blocked :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {c : Config} {ch : Choices},
-      Blocked c → runInitConfig ctx fuel s c ch = Except.error (Stop.terminal Terminal.deadlock)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_cases` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_cases :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-      (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-            Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) ∧
-          runInitConfig ctx fuel s c ch = execStmtLoop ctx fuel s c ch ∨
-        ∃ (n : Nat),
-          ∃ (ls : List StepLabel),
-            ∃ (sf : Store),
-              ∃ (cf : Config),
-                ∃ (chf : Choices),
-                  ∃ (e : Stop),
-                    n ≤ fuel ∧
-                      Prefix ctx n s c ch ls sf cf chf ∧
-                        ¬ZeroCost cf ∧
-                          initPrintRefusal? cf = some e ∧ runInitConfig ctx fuel s c ch = Except.error e
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_deadlock_iff` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_deadlock_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-      (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-          Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-        (runInitConfig ctx fuel s c ch = Except.error (Stop.terminal Terminal.deadlock) ↔
-          ∃ (n : Nat),
-            n ≤ fuel ∧
-              ∃ (ls : List StepLabel),
-                ∃ (sf : Store),
-                  ∃ (cf : Config),
-                    ∃ (chf : Choices),
-                      Prefix ctx n s c ch ls sf cf chf ∧
-                        Finish ctx sf cf chf [] (FinishOutcome.deadlock sf chf) 0)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_eq_execStmtLoop` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_eq_execStmtLoop :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {σ : Store} {c : Config} {ch : Choices},
-      (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-          Prefix ctx n σ c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-        runInitConfig ctx fuel σ c ch = execStmtLoop ctx fuel σ c ch
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_fuelOut_iff` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_fuelOut_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-      (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-          Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-        (runInitConfig ctx fuel s c ch = Except.error Stop.fuelOut ↔
-          ∃ (ls : List StepLabel),
-            ∃ (sf : Store),
-              ∃ (cf : Config), ∃ (chf : Choices), Prefix ctx fuel s c ch ls sf cf chf ∧ ¬ZeroCost cf)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_nonZero` (GoLean.GoCore.InitDriverFacts) -/
--- Stated through the original's matcher constants (`pp.match false`): a `match` in a
--- statement mints a matcher per module, so the challenge names the kept theorem's own.
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_nonZero :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {c : Config} {ch : Choices},
-      ¬ZeroCost c →
-        initPrintRefusal? c = none →
-          runInitConfig ctx fuel s c ch =
-            runInitConfig_unfold.match_3 (fun (fuel : Nat) => Except Stop (Store × Choices)) fuel
-              (fun (_ : Unit) => Except.error Stop.fuelOut) fun (f : Nat) =>
-              (stepFn ctx s c ch).bind fun (r : Config × Store × Choices × StepLabel) =>
-                runInitConfig ctx f r.snd.fst r.fst r.snd.snd.fst
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_ok_execStmtLoop` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_execStmtLoop :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s sf : Store} {c : Config} {ch chf : Choices},
-      runInitConfig ctx fuel s c ch = Except.ok (sf, chf) →
-        execStmtLoop ctx fuel s c ch = Except.ok (sf, chf)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s sf : Store) (c : Config) (ch chf : Choices),
-      (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-          Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-        (runInitConfig ctx fuel s c ch = Except.ok (sf, chf) ↔
-          ∃ (n : Nat),
-            n ≤ fuel ∧ ∃ (ls : List StepLabel), Prefix ctx n s c ch ls sf (Config.next Cont.stop) chf)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff_execStmtLoop` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_iff_execStmtLoop :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s sf : Store) (c : Config) (ch chf : Choices),
-      runInitConfig ctx fuel s c ch = Except.ok (sf, chf) ↔
-        execStmtLoop ctx fuel s c ch = Except.ok (sf, chf) ∧
-          ∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-            Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_ok_noPrint` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_noPrint :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s sf : Store} {c : Config} {ch chf : Choices},
-      runInitConfig ctx fuel s c ch = Except.ok (sf, chf) →
-        ∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-          Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_ok_of_prefix_silent` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_of_prefix_silent :
-    ∀ {ctx : ProgramCtx} {fuel n : Nat} {s sf : Store} {c : Config} {ch chf : Choices}
-      {ls : List StepLabel},
-      Prefix ctx n s c ch ls sf (Config.next Cont.stop) chf →
-        n ≤ fuel →
-          (∀ (l : StepLabel), l ∈ ls → l.out = []) → runInitConfig ctx fuel s c ch = Except.ok (sf, chf)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_ok_prefix` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_ok_prefix :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s sf : Store} {c : Config} {ch chf : Choices},
-      runInitConfig ctx fuel s c ch = Except.ok (sf, chf) →
-        ∃ (n : Nat),
-          n ≤ fuel ∧ ∃ (ls : List StepLabel), Prefix ctx n s c ch ls sf (Config.next Cont.stop) chf
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_panic_iff` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_panic_iff :
-    ∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices) (t : String),
-      (∀ (n : Nat) (σ' : Store) (c' : Config) (ch' : Choices) (ls : List StepLabel),
-          Prefix ctx n s c ch ls σ' c' ch' → n ≤ fuel → initPrintRefusal? c' = none) →
-        (runInitConfig ctx fuel s c ch = Except.error (Stop.terminal (Terminal.panic t)) ↔
-          ∃ (n : Nat),
-            ∃ (ls : List StepLabel),
-              ∃ (sf : Store),
-                ∃ (cf : Config),
-                  ∃ (chf : Choices),
-                    ∃ (ch'' : Choices),
-                      ∃ (rec : List PickRecord),
-                        n + 1 ≤ fuel ∧
-                          Prefix ctx n s c ch ls sf cf chf ∧
-                            Finish ctx sf cf chf rec (FinishOutcome.aborted t sf ch'') 1)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_refused` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_refused :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {c : Config} {ch : Choices} {e : Stop},
-      ¬ZeroCost c → initPrintRefusal? c = some e → runInitConfig ctx fuel s c ch = Except.error e
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runInitConfig_unfold` (GoLean.GoCore.InitDriverFacts) -/
--- Stated through the original's matcher constants (`pp.match false`): a `match` in a
--- statement mints a matcher per module, so the challenge names the kept theorem's own.
-theorem GoLean.Contract.GoCore.ExecutionStatement.runInitConfig_unfold :
-    (∀ (ctx : ProgramCtx) (fuel : Nat) (s : Store) (c : Config) (ch : Choices),
-           runInitConfig ctx fuel s c ch =
-             runInitConfig_unfold.match_7 (fun (c : Config) => Except Stop (Store × Choices)) c
-               (fun (_ : Unit) => Except.ok (s, ch))
-               (fun (ch : Option Loc) (v : GoValue) (k : Cont) => throw Stop.deadlock)
-               (fun (ch : Option Loc) (targets : List Assignee) (elem : Ty) (env : LocalEnv) (k : Cont) =>
-                 throw Stop.deadlock)
-               (fun (clauses : List EvClause) (env : LocalEnv) (k : Cont) => throw Stop.deadlock)
-               (fun (op : SyncOp) (loc : Loc) (env : LocalEnv) (k : Cont) => throw Stop.deadlock)
-               fun (c : Config) =>
-               runInitConfig_unfold.match_5 (fun (x : Option Stop) => Except Stop (Store × Choices))
-                 (initPrintRefusal? c) (fun (e : Stop) => throw e) fun (_ : Unit) =>
-                 runInitConfig_unfold.match_3 (fun (fuel : Nat) => Except Stop (Store × Choices)) fuel
-                   (fun (_ : Unit) => throw Stop.fuelOut) fun (fuel : Nat) => do
-                   let __x ← stepFn ctx s c ch
-                   runInitConfig_unfold.match_1
-                       (fun (x : Config × Store × Choices × StepLabel) => Except Stop (Store × Choices)) __x
-                       fun (c' : Config) (s' : Store) (choices' : Choices) (snd : StepLabel) =>
-                       runInitConfig ctx fuel s' c' choices')
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_cases` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_cases :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s s₁ : Store} {ch ch₁ : Choices},
-      runPkgInitM ctx fuel s ch = Except.ok (s₁, ch₁) →
-        findFunctionIn? ctx.functions pkgInitFuncId = none ∧ s₁ = s ∧ ch₁ = ch ∨
-          ∃ (initF : Func),
-            findFunctionIn? ctx.functions pkgInitFuncId = some initF ∧
-              ∃ (n : Nat),
-                n ≤ fuel ∧
-                  ∃ (ls : List StepLabel),
-                    Prefix ctx n s
-                      (Config.exec initF.body [] (Cont.frame [] [] [] [] Cont.stop initF.id)) ch ls s₁
-                      (Config.next Cont.stop) ch₁
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_iff` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_iff :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s s₁ : Store} {ch ch₁ : Choices} {initF : Func},
-      findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-        initF.args.size = 0 →
-          initF.results.size = 0 →
-            (runPkgInitM ctx fuel s ch = Except.ok (s₁, ch₁) ↔
-              runInitConfig ctx fuel s
-                  (Config.exec initF.body [] (Cont.frame [] [] [] [] Cont.stop initF.id)) ch =
-                Except.ok (s₁, ch₁))
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_of_prefix_silent` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_of_prefix_silent :
-    ∀ {ctx : ProgramCtx} {fuel n : Nat} {s s₁ : Store} {ch ch₁ : Choices} {initF : Func}
-      {ls : List StepLabel},
-      findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-        initF.args.size = 0 →
-          initF.results.size = 0 →
-            Prefix ctx n s (Config.exec initF.body [] (Cont.frame [] [] [] [] Cont.stop initF.id)) ch ls
-                s₁ (Config.next Cont.stop) ch₁ →
-              n ≤ fuel →
-                (∀ (l : StepLabel), l ∈ ls → l.out = []) →
-                  runPkgInitM ctx fuel s ch = Except.ok (s₁, ch₁)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_prefix` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_ok_prefix :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s s₁ : Store} {ch ch₁ : Choices} {initF : Func},
-      findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-        runPkgInitM ctx fuel s ch = Except.ok (s₁, ch₁) →
-          ∃ (n : Nat),
-            n ≤ fuel ∧
-              ∃ (ls : List StepLabel),
-                Prefix ctx n s (Config.exec initF.body [] (Cont.frame [] [] [] [] Cont.stop initF.id))
-                  ch ls s₁ (Config.next Cont.stop) ch₁
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.runPkgInitM_some` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.runPkgInitM_some :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {s : Store} {ch : Choices} {initF : Func},
-      findFunctionIn? ctx.functions pkgInitFuncId = some initF →
-        initF.args.size = 0 →
-          initF.results.size = 0 →
-            runPkgInitM ctx fuel s ch =
-              Except.mapError markInitPhase
-                (runInitConfig ctx fuel s
-                  (Config.exec initF.body [] (Cont.frame [] [] [] [] Cont.stop initF.id)) ch)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.ExecutionStatement.stepFn_out_of_printOut?` (GoLean.GoCore.InitDriverFacts) -/
-theorem GoLean.Contract.GoCore.ExecutionStatement.stepFn_out_of_printOut? :
-    ∀ {ctx : ProgramCtx} {s s' : Store} {c c' : Config} {ch ch' : Choices} {l : StepLabel}
-      {bytes : GoString},
-      printOut? c = some bytes → stepFn ctx s c ch = Except.ok (c', s', ch', l) → l.out = [bytes]
-    := sorry
-
 /-! ## GoLean.GoCore.Multi -/
 
 set_option warn.sorry false in
@@ -3949,47 +3632,6 @@ theorem GoLean.Contract.GoCore.Machine.execProgLoopOut_snd :
     ∀ {ctx : ProgramCtx} (fuel : Nat) (m : MultiConfig) (r : RaceState) (choices : Choices)
       (acc : GoString),
       (execProgLoopOut ctx fuel m r choices acc).snd = execProgLoop ctx fuel m r choices
-    := sorry
-
-/-! ## GoLean.GoCore.PoolProjection -/
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.Machine.execProgLoopOut_single` (GoLean.GoCore.PoolProjection) -/
-theorem GoLean.Contract.GoCore.Machine.execProgLoopOut_single :
-    ∀ {ctx : ProgramCtx} {fuel : Nat} {σ : Store} {c : Config} {ch : Choices} {rs : RaceState}
-      {acc : GoString} {r : Except Stop (Store × Choices)},
-      execStmtLoop ctx fuel σ c ch = r →
-        transferable r →
-          execProgLoopOut ctx (fuel + seqOpCount ctx fuel σ c ch)
-              { threads := #[Thread.running c none], shared := σ } rs ch acc =
-            (seqOut ctx fuel σ c ch acc, r)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.Machine.execProgLoopOut_single_prefix` (GoLean.GoCore.PoolProjection) -/
-theorem GoLean.Contract.GoCore.Machine.execProgLoopOut_single_prefix :
-    ∀ {ctx : ProgramCtx} {fuel n : Nat} {σ sf : Store} {c cf : Config} {ch chf : Choices}
-      {ls : List StepLabel} {rs : RaceState} {acc : GoString} {r : Except Stop (Store × Choices)},
-      execStmtLoop ctx fuel σ c ch = r →
-        transferable r →
-          Prefix ctx n σ c ch ls sf cf chf →
-            n ≤ fuel →
-              (n = fuel ∨ ZeroCost cf ∨ ∃ (e : Stop), stepFn ctx sf cf chf = Except.error e) →
-                execProgLoopOut ctx (fuel + seqOpCount ctx fuel σ c ch)
-                    { threads := #[Thread.running c none], shared := σ } rs ch acc =
-                  (outFold ls acc, r)
-    := sorry
-
-set_option warn.sorry false in
-/-- `GoLean.GoCore.Machine.seqOut_of_prefix` (GoLean.GoCore.PoolProjection) -/
-theorem GoLean.Contract.GoCore.Machine.seqOut_of_prefix :
-    ∀ {ctx : ProgramCtx} {n : Nat} {σ sf : Store} {c cf : Config} {ch chf : Choices}
-      {ls : List StepLabel},
-      Prefix ctx n σ c ch ls sf cf chf →
-        ∀ {fuel : Nat} {acc : GoString},
-          n ≤ fuel →
-            (n = fuel ∨ ZeroCost cf ∨ ∃ (e : Stop), stepFn ctx sf cf chf = Except.error e) →
-              seqOut ctx fuel σ c ch acc = outFold ls acc
     := sorry
 
 /-! ## GoLean.GoCore.PoolFacts -/

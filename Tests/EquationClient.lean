@@ -2358,13 +2358,12 @@ def factTheorems (env : Environment) : List Name :=
 
 open Lean in
 /-- THE PUBLISHED API — the modules whose constants are the BOUNDARY of the closure check (cited, never traversed):
-the equation set and its attribute, the prefix algebra and the execution statements it refines, the pool projections,
-the pinned bridge set. A fact may use what these modules state; a lemma from ANY other module (the interpreter's own
+the equation set and its attribute, the prefix algebra and the execution statements it refines (the pool projections left
+this list with `PoolProjection.lean`, retired 2026-12-01). A fact may use what these modules state; a lemma from ANY other module (the interpreter's own
 `rfl`-theorems in `StepFn`/`Machine`/`MachineSound`, a test-support module) is a HELPER and is checked like one
 (the audit's re-verification R1: an imported `rfl`-theorem over `stepFn` is an unfolding of `stepFn`). -/
 def apiModules : List Name :=
-  [`GoLean.GoCore.Equations, `GoLean.GoCore.EquationsAttr, `GoLean.GoCore.Prefix, `GoLean.GoCore.ExecutionStatement,
-   `GoLean.GoCore.PoolProjection]
+  [`GoLean.GoCore.Equations, `GoLean.GoCore.EquationsAttr, `GoLean.GoCore.Prefix, `GoLean.GoCore.ExecutionStatement]
 
 open Lean in
 /-- The IMPORT WHITELIST of this module: the toolchain roots and the API modules — every DIRECT import of the client

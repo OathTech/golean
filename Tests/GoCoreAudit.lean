@@ -1,11 +1,9 @@
 import Tests.GoCoreContract
 import Tests.PanicRendering
 import GoLean.GoCore.PanicText
-import GoLean.GoCore.Admission
 import GoLean.GoCore.Prefix
 import GoLean.GoCore.Equations
 import GoLean.GoCore.Locals
-import GoLean.GoCore.PoolProjection
 import Lean
 
 /-! The core totality audit (2026-09-16, lane `park-lane/typed-profiles-0916`,
@@ -46,13 +44,12 @@ def requiredModules : List Name := [
     `GoLean.GoCore.EnumDedupSound, `GoLean.GoCore.EnumDedupStreams,
     `GoLean.GoCore, `GoLean.GoCore.Machine, `GoLean.GoCore.StepFn, `GoLean.GoCore.StateWf,
     `GoLean.GoCore.Multi, `GoLean.GoCore.Consumes, `GoLean.GoCore.StepFnFacts,
-    `GoLean.GoCore.Trace, `GoLean.GoCore.PanicText, `GoLean.GoCore.AdmissionIndices,
-    `GoLean.GoCore.AdmissionPolicy, `GoLean.GoCore.Admission, `GoLean.CLI, `GoLean.NativeToIR,
+    `GoLean.GoCore.Trace, `GoLean.GoCore.PanicText, `GoLean.CLI, `GoLean.NativeToIR,
     `GoLean.ChoiceTrace, `GoLean.GoCore.ExecutionStatement, `GoLean.GoCore.Prefix,
     `GoLean.GoCore.PrefixFacts, `GoLean.GoCore.StepErrors, `GoLean.GoCore.Locals,
-    `GoLean.GoCore.InitDriverFacts, `GoLean.GoCore.TableMonotonicity,
+    `GoLean.GoCore.TableMonotonicity,
     `GoLean.GoCore.EquationsAttr, `GoLean.GoCore.Equations, `GoLean.GoCore.Seed,
-    `GoLean.GoCore.SeedPool, `GoLean.GoCore.PoolFacts, `GoLean.GoCore.PoolProjection,
+    `GoLean.GoCore.SeedPool, `GoLean.GoCore.PoolFacts,
     `Tests.GoCoreContract, `Tests.PanicRendering, `Tests.GoCoreAudit]
 
 /-- Required core theorems (the `semantic interface` audit's CORE exports, plus the
@@ -65,27 +62,10 @@ def exports : List Name := [
     -- G23 (2026-11-10): the recover fact added to the comparator contract, and its pin.
     ``GoLean.GoCore.Machine.recoverAtDeferred_none,
     ``GoLean.GoCore.ContractTests.Pin.recoverAtDeferred_none,
-    -- RESTORED 2026-10-21 (fix round F1): the relation-free single-goroutine pool bridge, the
-    -- projections and the observation vocabulary (`PoolFacts.lean`, `PoolProjection.lean`,
-    -- `single_embedding`), the names that left the list at the retirement and exist again.
-    ``GoLean.GoCore.Machine.transferable_wide, ``GoLean.GoCore.Machine.transferableWide_ok,
-    ``GoLean.GoCore.Machine.transferableWide_fuelOut, ``GoLean.GoCore.Machine.transferableWide_terminal,
-    ``GoLean.GoCore.Machine.not_transferableWide_deadlock, ``GoLean.GoCore.Machine.not_transferableWide_refusal,
-    ``GoLean.GoCore.Machine.seqOut_zero, ``GoLean.GoCore.Machine.seqOut_succ,
-    ``GoLean.GoCore.Machine.outFold_nil, ``GoLean.GoCore.Machine.outFold_cons,
-    ``GoLean.GoCore.Machine.outFold_eq_fold, ``GoLean.GoCore.Machine.runnableIdxs_singleton_none,
-    ``GoLean.GoCore.Machine.mainOutcome?_single_none, ``GoLean.GoCore.Machine.front_single_step,
-    ``GoLean.GoCore.Machine.front_single_flagged, ``GoLean.GoCore.Machine.front_terminal,
-    ``GoLean.GoCore.Machine.front_aborted, ``GoLean.GoCore.Machine.stepThread_single_out,
-    ``GoLean.GoCore.Machine.stepMulti_single_out, ``GoLean.GoCore.Machine.execProgLoopOut_single_wide,
-    ``GoLean.GoCore.Machine.execProgLoopOut_single, ``GoLean.GoCore.Machine.execProgLoop_single_wide,
-    ``GoLean.GoCore.Machine.execProgLoop_single_terminal, ``GoLean.GoCore.Machine.execProgLoopOut_single_terminal,
-    ``GoLean.GoCore.Machine.isTerminal_false_of_stepFn_ok, ``GoLean.GoCore.Machine.isBlockedConfig_false_of_stepFn_ok,
-    ``GoLean.GoCore.Machine.zeroCost_stops, ``GoLean.GoCore.Machine.seqOut_stop,
-    ``GoLean.GoCore.Machine.seqOut_of_prefix, ``GoLean.GoCore.Machine.execProgLoopOut_single_prefix,
-    ``GoLean.GoCore.Machine.pool_run_single_prefix, ``GoLean.GoCore.Machine.afterStepFlag_none_of_noRegistry,
-    ``GoLean.GoCore.Machine.seqOpCount_eq_zero, ``GoLean.GoCore.Machine.execProgLoop_single_noBoundary,
-    ``GoLean.GoCore.Machine.execProgLoop_single_noBoundary_wide, ``GoLean.GoCore.Machine.execProgLoopOut_single_noBoundary_wide,
+    -- RESTORED 2026-10-21 (fix round F1): the relation-free single-goroutine pool bridge and the
+    -- observation vocabulary (`PoolFacts.lean`, `single_embedding`). The sequential-to-pool
+    -- projections of `PoolProjection.lean` were retired 2026-12-01 (lane gate/coherence-1201,
+    -- docs/ARCHIVE.md, tag coherence/last-main-2026-12-01), and their names left this list.
     ``GoLean.Semantics.Pool.run_iff, ``GoLean.Semantics.Pool.program_run_iff,
     ``GoLean.Semantics.Pool.exists_program_run_iff, ``GoLean.Semantics.Pool.observation_iff,
     ``GoLean.Semantics.Pool.fuel_is_not_observation, ``GoLean.Semantics.Pool.refusal_is_not_observation,
@@ -137,7 +117,7 @@ def exports : List Name := [
     -- `SetupStatement.lean` (`SetupSound.lean`), BridgeSet rows 512–520. G-R4 is a statement only.
     -- G-R4 approved and proved with the logic team's answers (a)–(d) (2026-10-05): the init loop's
     -- equation, its four `run_*_iff` corollaries and the `runPkgInitM` wrapper pair, BridgeSet rows 521–527
-    -- — retired 2026-10-20, RESTATED 2026-10-21 in `InitDriverFacts.lean` (backlog row 47, G11; below).
+    -- — retired 2026-10-20, RESTATED 2026-10-21 in `InitDriverFacts.lean` (backlog row 47, G11), itself retired 2026-12-01.
     -- The seeded-heap entry, slice A (2026-10-12, gc-verified a2): S1–S6 of `SetupStatement.lean`
     -- proved in `SetupSound.lean`, the pool erasure in `SeedPool.lean`; BridgeSet rows 591–601.
     -- RE-PIN 20 (2026-10-12, lane core/followups-1012): the seeded base's helper, BridgeSet row 602.
@@ -146,7 +126,7 @@ def exports : List Name := [
 
     -- Window packet D (2026-10-03): the per-arm `stepFn` EQUATIONS and their helper laws (every
     -- theorem of `GoLean/GoCore/Equations.lean`; BridgeSet rows 174–402, 437–499 and 502) and the sequential-to-pool
-    -- PROJECTIONS (`GoLean/GoCore/PoolProjection.lean`; rows 403–436 and 500–501) — the re-pin offer's interface
+    -- PROJECTIONS (`GoLean/GoCore/PoolProjection.lean`; rows 403–436 and 500–501; retired 2026-12-01) — the re-pin offer's interface
     ``GoLean.GoCore.Equations.storeTarget_inv_panic, ``GoLean.GoCore.Equations.applyStmtOp_inv_panic,
     ``GoLean.GoCore.Equations.toResult_of_error, ``GoLean.GoCore.Equations.valueAsBool_bool,
     ``GoLean.GoCore.Equations.valueAsLoc_addr, ``GoLean.GoCore.Equations.valueAsLoc_nil,
@@ -410,79 +390,22 @@ def exports : List Name := [
     ``GoLean.GoCore.Machine.stepFn_next_frame, ``GoLean.GoCore.Machine.stepFrameExit_nil,
     ``GoLean.GoCore.Machine.Cont.locSup_cons, ``GoLean.GoCore.Machine.Cont.locSup_nil,
     ``GoLean.GoCore.Machine.Cont.ownSup_cons,
-    -- the A3a admission checker (core `Admission`; the admission step audits the rest)
-    ``GoLean.GoCore.Admission.checkBoolean_iff,
-    ``GoLean.GoCore.Admission.admitted_index_bound,
-    ``GoLean.GoCore.Admission.admitted_all_bodies,
+    -- (the A3a admission checker, core `Admission`, was retired 2026-12-01: docs/ARCHIVE.md)
     -- the config-level abort observer (`AbortObservation`)
     -- the string-panic members at the machine's abort (`StringPanic`)
     -- the first-line renderer's byte facts (`PanicText`, `Machine`)
     ``GoLean.GoCore.PanicText.lfPrefix_valid,
     ``GoLean.GoCore.PanicText.firstLine_bytes,
     ``GoLean.GoCore.Machine.utf8String?_bytes,
-    -- raft-proofs G11 (backlog row 47, 2026-10-21; `InitDriverFacts.lean`): the initialiser's driver
-    -- against `execStmtLoop`/`Prefix` — the premise-free dichotomy and its corollaries, the G-R4 family
-    -- restated, the `runPkgInitM` wrapper
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_cases,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_ok_execStmtLoop,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_ok_noPrint,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_ok_prefix,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_eq_execStmtLoop,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff_execStmtLoop,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_ok_iff,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_panic_iff,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_deadlock_iff,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_fuelOut_iff,
-    ``GoLean.GoCore.ExecutionStatement.runPkgInitM_some,
-    ``GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_iff,
-    ``GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_prefix,
-    ``GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_cases,
-    -- fix round F2/F5 (2026-10-21): `Prefix` determinism, the apply-position lemmas, the silent-run
-    -- converse (R8's), and the init loop's one-step rewriting surface
-    ``GoLean.GoCore.ExecutionStatement.prefix_det, ``GoLean.GoCore.ExecutionStatement.prefix_det_le,
-    ``GoLean.GoCore.ExecutionStatement.applyStmtOp_print,
-    ``GoLean.GoCore.ExecutionStatement.stepFn_out_of_printOut?,
-    ``GoLean.GoCore.ExecutionStatement.initPrintRefusal?_eq_none_iff,
-    ``GoLean.GoCore.ExecutionStatement.noPrint_of_prefix_silent,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_ok_of_prefix_silent,
-    ``GoLean.GoCore.ExecutionStatement.runPkgInitM_ok_of_prefix_silent,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_unfold,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_blocked,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_nonZero,
-    ``GoLean.GoCore.ExecutionStatement.runInitConfig_refused,
-    ``GoLean.GoCore.ExecutionStatement.initPrintRefusal?_zeroCost,
+    -- (raft-proofs G11, backlog row 47 — `InitDriverFacts.lean`: the initialiser's driver against
+    -- `execStmtLoop`/`Prefix`, the `Prefix` determinism laws, the silent-run converse, the init loop's
+    -- one-step rewriting surface — and its §D pins were retired 2026-12-01: docs/ARCHIVE.md)
     -- raft-proofs G9 (row 47): the CLI's output-folding driver is `execProgLoop` plus its fold
     -- (`Multi.lean`'s outcome half, `PoolFacts.lean`'s output half and the pair)
     ``GoLean.GoCore.Machine.execProgLoopOut_snd,
     ``GoLean.GoCore.Machine.execProgLoopOut_acc,
     ``GoLean.GoCore.Machine.execProgLoopOut_eq_execProgLoop,
     -- their pins (`Tests/GoCoreContract.lean` §D): the statements restated verbatim
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_cases,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_ok_execStmtLoop,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_ok_noPrint,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_ok_prefix,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_eq_execStmtLoop,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_ok_iff_execStmtLoop,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_ok_iff,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_panic_iff,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_deadlock_iff,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_fuelOut_iff,
-    ``GoLean.GoCore.ContractTests.Pin.runPkgInitM_some,
-    ``GoLean.GoCore.ContractTests.Pin.runPkgInitM_ok_iff,
-    ``GoLean.GoCore.ContractTests.Pin.runPkgInitM_ok_prefix,
-    ``GoLean.GoCore.ContractTests.Pin.runPkgInitM_ok_cases,
-    ``GoLean.GoCore.ContractTests.Pin.prefix_det, ``GoLean.GoCore.ContractTests.Pin.prefix_det_le,
-    ``GoLean.GoCore.ContractTests.Pin.applyStmtOp_print,
-    ``GoLean.GoCore.ContractTests.Pin.stepFn_out_of_printOut?,
-    ``GoLean.GoCore.ContractTests.Pin.initPrintRefusal?_eq_none_iff,
-    ``GoLean.GoCore.ContractTests.Pin.noPrint_of_prefix_silent,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_ok_of_prefix_silent,
-    ``GoLean.GoCore.ContractTests.Pin.runPkgInitM_ok_of_prefix_silent,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_unfold,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_blocked,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_nonZero,
-    ``GoLean.GoCore.ContractTests.Pin.runInitConfig_refused,
-    ``GoLean.GoCore.ContractTests.Pin.initPrintRefusal?_zeroCost,
     ``GoLean.GoCore.ContractTests.Pin.execProgLoopOut_snd,
     -- the phase's mark of a non-carrier payload (lane core/g16-raise-mark-1023, fix round F2, 2026-10-23)
     ``GoLean.GoCore.ContractTests.Pin.phaseMark_nonCarrier, ``GoLean.GoCore.ContractTests.Pin.phaseMark_string,

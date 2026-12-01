@@ -33,6 +33,7 @@ with the clone», the tags read from the clone's `packed-refs`):
 | `park/relational-spike-detector-contracts-2026-10-15` (design donor) | yes | yes (pushed 2026-10-21) | — | `b4282cff` |
 | `park/relational-spike-unseq-2026-10-15` (design donor) | yes | yes (pushed 2026-10-21) | — | `ce0daf9f` |
 | (the last main carrying the relation) | — | — | `relational/last-main-2026-10-20` (annotated; pushed 2026-10-21) | `89b1fce1` |
+| (the last main carrying `InitDriverFacts`, `PoolProjection`, `Admission*`, `RenameEnv`; section «Retired 2026-12-01» below) | — | — | `coherence/last-main-2026-12-01` (annotated; LOCAL ONLY, not pushed as of 2026-12-01 — pushing it is the owner's) | `be8601c7` |
 
 Rows from `park/relational-*` down were added 2026-10-20 ([AGENT] lane
 `records/archive-library-1020`, read with `git branch`, `git branch -r`,
@@ -603,6 +604,71 @@ branches of the rounds also exist and are not on origin:
 (`f8261de6`), `audit/rd5-residual-independent-1014` (`84c05409`). Whether to
 keep or drop any of these is the owner's; nothing in this section depends on
 them.
+
+## Retired 2026-12-01: four surfaces with no consumer
+
+[AGENT] lane `gate/coherence-1201`, 2026-12-01: the owner asked that every surface offered
+beyond the interpreter and its differential corpus be either documented with its consumer or
+retired, and delegated the pass; WHICH surfaces to retire is an [AGENT] proposal, for the owner's
+confirmation at the merge ask. The record of what is kept, and for whom, is `docs/surfaces.md`.
+All four are revived from the annotated tag **`coherence/last-main-2026-12-01`** = main
+`be8601c7` (local only until the owner pushes it): `git checkout coherence/last-main-2026-12-01
+-- <paths>`, then re-enrol as listed. Common reason: no consumer on any raft-proofs branch that
+is live — its `main` has had no GoLean dependency since 2026-11-12, and its lifting line
+(`lift/clean-rung1-1126`, package `raft-dataflow-check`) reported each of these unused in its own
+audit of 2026-12-01 (relayed; a consumer's report, not an owner decision). The two consumers that
+could not be checked from this box (`golean-logic`, pinned at the tag `logic-offer/2026-10-03`,
+which predates all four except the `Admission*` family; `gc-verified`) are named for none of them
+in any living document.
+
+- **`GoLean/GoCore/InitDriverFacts.lean`** (520 lines; raft-proofs G11, backlog row 47,
+  2026-10-21) — the package initialiser's driver `runInitConfig` against `execStmtLoop` and
+  `Prefix`: the premise-free dichotomy `runInitConfig_cases`, the G-R4 family under the no-print
+  premise, the `runPkgInitM` wrappers, the silent-run converse, the `Prefix` determinism laws
+  `prefix_det`/`prefix_det_le`, the init loop's one-step rewriting surface. WHY: asked for by the
+  customer's Go-simulation package, archived there since 2026-11-12 (`archive/go-simulation-1112`,
+  pin `91cd6c92`); a leaf, imported only by the contract and the tests. WITH IT: contract family
+  `g11` (27 statements of `Contract/Challenge.lean`, their aliases in the generated Solution), the
+  27 §D pins of `Tests/GoCoreContract.lean` and the 54 required names of `Tests/GoCoreAudit.lean`.
+  The init-phase controls of §D (`init_print_*_control`) stay: they are stated over the machine's
+  drivers. To revive: restore the file, its import in `GoLean.lean`, the `g11` line of
+  `scripts/contract-names.lean`, the challenge section «GoLean.GoCore.InitDriverFacts» and the
+  pins from the tag, then `scripts/gen-contract`.
+- **`GoLean/GoCore/PoolProjection.lean`** (574 lines; window packet D, 2026-10-03; restored at fix
+  round F1 of the relational retirement, 2026-10-21) — the sequential-to-pool projections on one
+  goroutine: output agreement (`execProgLoopOut_single`, `execProgLoopOut_single_prefix`,
+  `seqOut_of_prefix`, `seqOut`/`outFold`) and the terminal projection
+  (`execProgLoop_single_wide`/`_terminal`, `transferableWide`, `pool_run_single_prefix`). WHY: not
+  in the customer's import closure; a leaf. WITH IT: three statements of contract family `pool`
+  (6 → 3; `execProgLoopOut_snd`, `_acc` and `_eq_execProgLoop` stay, in `Multi.lean` and
+  `PoolFacts.lean`) and 36 required names of the core audit; the module left the equation
+  client's import whitelist (`Tests/EquationClient.lean`, `scripts/check-equations`), which no
+  client import used. `PoolFacts.lean` is NOT retired: `ExecutionStatement.lean` and
+  `EnumDedupStreams.lean` import it. Consequence stated in `docs/semantics-overview.md` §5: no
+  theorem on main now relates the pool's printed output to the sequential labels.
+- **The `Admission*` family** — `GoLean/GoCore/Admission.lean`, `AdmissionPolicy.lean`,
+  `AdmissionIndices.lean` (471 lines; the A3a Boolean-entry admission checker of 2026-09-05,
+  «experimental» by its own header, kept on main when the typed-profile family was parked
+  2026-09-16), `Tests/GoCoreAdmission.lean`, `Tests/GoCoreAdmissionFixture.lean`,
+  `Tests/admission-fixture/`, the default lake target `AdmissionTests`, `scripts/check-admission`
+  (not a `scripts/ci` step since the 2026-10-12 gate cull), `tools/admission-check.py`,
+  `tools/check-admission-artifact.lean`. WHY: no consumer named in any living document and no user
+  outside the family — the only uses were the `import` in `GoLean/GoCore.lean`, and the import and
+  three required names in `Tests/GoCoreAudit.lean`; the other mentions (`Unseq.lean`,
+  `Locals.lean`, `TableMonotonicity.lean`) are prose. The design records
+  (`docs/2026-09-05_a3-admission-*.md`, `docs/2026-09-06_i1-admission-design.md`) stay as dated
+  records. The frontend's unrelated «admission» vocabulary (the stdlib admission register, the
+  negative corpus) is untouched.
+- **`GoLean/GoCore/RenameEnv.lean`** (445 lines; lane `core/symbolic-env-1130`, 2026-11-30) —
+  the renaming's action on a lexical environment (`LocalEnv.rename`, `Scope.rename`), growth by k
+  cells (`Renaming.extendRange`, `Grows`), the frame-entry simulations (`bindParams_rename`,
+  `allocDecls_rename`, `pinResultLocs_rename`, `enterFrame_sim`): groundwork for the step-level
+  theorem of `docs/2026-11-28_symbolic-memory-design.md` §7, paused 2026-11-30 with no consumer.
+  `RenameBase.lean` imported it only to chain the modules and now imports `RenamePick` and
+  `RenameDispatch` directly. Nothing was contracted.
+
+Not affected: nothing the machine runs (no file of the interpreter, the frontend, the corpus or
+the baselines changed), and no other kept theorem's statement.
 
 ## Evidence archive branches
 

@@ -27,7 +27,8 @@ mutual
 /-- The declaration ids a statement DECLARES — block declarations (every local's
 declaration since C4), a `mapRange`'s variables, an `unseq` graph's cells — the complement of `Stmt.names`
 (mentions). Total; no constructor catch-all (adding syntax requires choosing its
-traversal — the `AdmissionIndices` discipline; the case list mirrors `Stmt.names`). -/
+traversal — the discipline of the retired `AdmissionIndices.lean`; the case list mirrors
+`Stmt.names`). -/
 def Stmt.declIds : Stmt → List VarId
   | .seqn ss => stmtListDeclIds ss.toList
   | .block decls ss => decls.toList.map (·.id) ++ stmtListDeclIds ss.toList
