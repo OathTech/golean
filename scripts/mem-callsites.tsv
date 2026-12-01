@@ -92,4 +92,5 @@ GoLean/GoCore/Seed.lean	runProgramSeededM	loadMany	2	DRIVER READOUT — result c
 GoLean/GoCore/SeedPool.lean	runProgramPoolSeededOutM	loadMany	2	DRIVER READOUT — result cells and the final seed cells after main's exit on the pool
 GoLean/GoCore/DeadCell.lean	"nd_h"	allocCell	1	NO EXECUTION — a proof-search tactic macro naming the lemma `Store.NoDead.allocCell`; nothing calls the allocator (the dead-cell module, 2026-11-24)
 GoLean/GoCore/DeadCell.lean	_root_.GoLean.GoCore.Store.DeadAt	Heap.lookup	1	NO EXECUTION — a Prop-valued predicate (the root cell of a location is dead), the hypothesis of the refusal lemmas; no run evaluates it (the dead-cell module, 2026-11-24)
+GoLean/GoCore/HeapSize.lean	"sg_h"	allocCell	1	NO EXECUTION — a proof-search tactic macro naming the lemma `Store.SizeGe.allocCell`, the twin of `DeadCell.lean`'s `nd_h`; nothing calls the allocator (the heap-size module, 2026-12-01)
 GoLean/GoCore/WideValueFacts.lean	WideEffect	Heap.lookup	4	NO EXECUTION — a Prop-valued structure (the two frame clauses of a value form's effect: an existing root cell is as it was); no run evaluates it (the wide-value facts module, 2026-11-27)
