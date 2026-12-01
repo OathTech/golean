@@ -342,3 +342,41 @@ Decision 6 stands: nothing is frozen in the contract until the customer has used
 - If any arm turns out to need the renaming to preserve order, or a number, that is a
   dependence §3 missed and is recorded as a finding (§5's rule).
 
+## 8. The customer's report, and what was added for it (2026-12-01)
+
+The raft-proofs session reported on 2026-12-01 (relayed; its fast check, with its full check and
+an independent review then running) that its symbolic-address layer is built across its whole
+target on the statements of §6 at `6766c679`: no statement had the wrong shape, and no rule of
+its own needed an environment or a continuation renamed. So §7 has no consumer and stays paused.
+
+**Consumed, by name** (the list to freeze first, when anything is frozen under decision 6):
+`applyStrictOp_sim`, `applyStrictOpPick_sim`, `applyStmtOp_sim`, `applyStmtOpValue_rename`,
+`applyStmtOpValue_rename_panic`, `applyRhsOp_sim`, `applySyncOp_sim`, `storeTarget_sim`,
+`completeTargetRef_rename`, `resolveChain_sim`, `dynamicDispatch?_sim`, `promotedCallee_sim`,
+`nilValueMethodWidth_rename`, `entryPanicText_rename`, `mapRangeStartSets_sim`,
+`mapIterCandidates_sim`, `mapIterMandatoryRemains_rename`, `unseqUnfrozenPlan?_isSome`,
+`Store.alloc_rename`, `Mem.store_rename`, `Mem.storeThrough_rename`, `Mem.storeThrough_noPanic`,
+`writeAt_rename`, `loadLoc_rename`, `Mem.load_sim`, `normalizeValueForTy_renameComm`,
+`normalizeValueForTy_sim`, `defaultValue_rename`, `valueAsLoc_sim`, `valueAsMap_sim`,
+`sliceIndexLoc_sim`, `mapLookupValue_sim`, `SliceValue.renamed_of_rename`, `Loc.rootPath_rename`,
+`GoValue.rename_mono`, `Loc.rename_mono`, `renameList_mono`, `renameOptLoc_mono`,
+`Store.Rel.bounds`, `Store.Rel.invBelow_isInv`, `GoValue.rename_inv`, `Loc.rename_inv`,
+`HeapCell.rename_live`, `GoValue.rename_of_locSup_zero`, the `renameList` length / cons / nil
+inversions, `renameEntries_length`, and the forms `Sim.bind`, `Sim.pure`, `Sim.of_stuck`,
+`OptRel`. Not used: the `_inv` corollaries of the value forms, the plan-level panic lemmas,
+`isNormalForTy_rename`, and everything of §7.
+
+**Added on its wish-list** (`GoLean/GoCore/RenameBase.lean`, lane `core/symbolic-customer-1201`):
+
+| asked | statement |
+|---|---|
+| the base case, the non-vacuity witness | `Store.Rel.idBelow`: a store with no dead cell and every location below its size is related to itself under `Renaming.idBelow s.heap.size`, which is injective (`Renaming.idBelow_injective`) and fixes every address below the size, so every global (`Renaming.idBelow_of_lt`). It was promised with the strict operators and had not been stated |
+| `unseqReadTarget` | `unseqReadTarget_sim` |
+| the one-cell store through an assignment target | `Mem.storeThrough_single_rename`, on `Store.single ty old` (one value cell at address 0), the cell's value and the stored value renamed, the cell's own address NOT in the renaming — so not an instance of `Mem.storeThrough_rename`. Premise: an inverse of the renaming (`Renaming.IsInv`), needed because the right side must refuse the strict store where the left does. Beneath it the equations `storeLoc_single`, `cellLeafTy_single` and `storeLoc_single_rename`, and `cellRetag?_rename_of_leafTy` (the retag decision from equal leaf types alone) |
+| small facts | `valueAsBool_sim`, `deferrableCallee_rename`, `loadRoot_sim`, `TargetRef.rename_mono`, `Store.Rel.allocCell_right` / `_left` (a cell pushed on one side only) |
+| functions that read only which names are bound | `pinResultLocs_ok_iff` (it answers exactly when every result name is bound, with the bound locations in order), `unseqEntryCheck?_congr` |
+| the value forms as one statement | `applyStmtOpValue_sim` |
+
+Observation: no function of the customer's 597-function target uses `Once.Do` or a `TryLock`
+with a result target, so the exclusion in `applySyncOp_sim` costs it nothing today.
+

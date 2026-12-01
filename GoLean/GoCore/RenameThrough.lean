@@ -83,11 +83,12 @@ theorem cellLeafTy_rename {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
   | dead => simp [HeapCell.rename] at hcc
 
 /-- The retag decision and its result commute with the renaming. -/
-theorem cellRetag?_rename {π : Renaming} {s s' : Store} (h : Store.Rel π s s') {l l' : Loc}
-    (hl : Loc.rename π l = some l') {v v' : GoValue} (hv : GoValue.rename π v = some v') :
+theorem cellRetag?_rename_of_leafTy {π : Renaming} {s s' : Store} {l l' : Loc}
+    (hty : cellLeafTy ctx s' l' = cellLeafTy ctx s l) {v v' : GoValue}
+    (hv : GoValue.rename π v = some v') :
     OptRel π (cellRetag? ctx s l v) (cellRetag? ctx s' l' v') := by
   unfold cellRetag?
-  rw [cellLeafTy_rename h hl]
+  rw [hty]
   cases v with
   | struct actual fields =>
     simp only [GoValue.rename, Option.map_eq_some_iff] at hv
@@ -109,6 +110,11 @@ theorem cellRetag?_rename {π : Renaming} {s s' : Store} (h : Store.Rel π s s')
       | (simp only [GoValue.rename, Option.map_eq_some_iff] at hv
          obtain ⟨_, -, hx⟩ := hv
          cases hx)
+
+theorem cellRetag?_rename {π : Renaming} {s s' : Store} (h : Store.Rel π s s') {l l' : Loc}
+    (hl : Loc.rename π l = some l') {v v' : GoValue} (hv : GoValue.rename π v = some v') :
+    OptRel π (cellRetag? ctx s l v) (cellRetag? ctx s' l' v') :=
+  cellRetag?_rename_of_leafTy (cellLeafTy_rename h hl) hv
 
 /-! ## The write through an assignment target -/
 
