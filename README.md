@@ -28,6 +28,12 @@ see [`docs/semantics-overview.md`](docs/semantics-overview.md).
 
 ## Who it is for
 
+- **The raft-proofs repository** (a separate repository). As of 2026-12-01 it consumes
+  GoLean only on its lifting line — branch `lift/clean-rung1-1126`, package
+  `raft-dataflow-check` — at a pinned commit; its Go-simulation package, which asked
+  for most of the proof-level surface (its requests G9–G19), is archived there.
+  [`docs/surfaces.md`](docs/surfaces.md) lists every surface offered beyond the
+  interpreter, who uses it, and which parts have no consumer.
 - **The GoLean logic repository** (`golean-logic`, a sibling checkout). It builds an Iris
   program logic on this semantics and consumes it at a pinned commit (currently
   the tag `logic-offer/2026-10-03`).

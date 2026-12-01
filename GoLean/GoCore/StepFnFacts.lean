@@ -32,6 +32,13 @@ consumption theorem itself (`stepFn_consumption_none`/`_some`), and the driver's
 unfoldings (`execStmtLoop_unfold`, `execStmtLoop_step`). The choice-site shape predicates
 these lemmas are stated over (`consumesTryLock`, `consumesSelect`, …) are executable and
 live in `Consumes.lean`.
+
+Customer use as of 2026-12-01 (docs/surfaces.md): the raft-proofs lifting line
+(`lift/clean-rung1-1126`) reaches this module through what it names elsewhere — the `Prefix`
+laws (`prefix_comp`, `prefix_split`, `stepFn_error_cases`, `stepFn_zeroCost_not_ok`,
+`stepFn_abort`), the named step equations of `Equations.lean`, and the `NoPanic` predicate
+defined here, in which `applyStrictOp_nil_noPanic` and `Mem.storeThrough_noPanic` are stated; its
+audit names no theorem of this module directly.
 -/
 
 namespace GoLean.GoCore.Machine

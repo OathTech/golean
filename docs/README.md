@@ -14,6 +14,10 @@ reading everything else.
 - `semantics-overview.md`: the semantics for someone who will reason against it (the machine,
   the executable step, drivers, labels, the choice tape, stops, the kept customer surface, limits;
   the relation retired 2026-10-20), with each claim pointing at its Lean name.
+- `surfaces.md`: what GoLean offers beyond the interpreter and its differential corpus — the
+  proof modules, the contract, the CLI, the out-of-gate scripts — with who uses each part (the
+  consumer, its branch and pin, the date of the evidence), what was retired, and the list of
+  surfaces with no consumer that is open for the owner.
 - `release.md`: what a release is (the tag, the pins, the gate, the frozen changelog, the stated
   limits, the three predicates), who tags, the procedure, and the stated limits ruled so far.
 - `cli.md`: the `golean` subcommands, the wire format `golean-native-v3`, the observation

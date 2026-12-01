@@ -25,6 +25,10 @@ soundness for the two EXISTING structural eqbs of `Value.lean`
 by `mutual_induct`); `SyntaxEqb.lean` and
 `MachineEqb.lean` build the `Expr`/`Stmt`/`Cont`/`Config`/state layers
 on these.
+
+Also used outside the dedup checker, as of 2026-12-01: the raft-proofs lifting line
+(`lift/clean-rung1-1126`) names `Ty.eqb_refl` and `GoValue.eqb_sound` from this file
+(docs/surfaces.md).
 -/
 
 namespace GoLean

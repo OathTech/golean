@@ -28,6 +28,9 @@ the only catch-alls are the terminal `| _, _ => false` of each match.
 The `Race` layer is FLAT (no nested inductive), so `deriving
 DecidableEq` works there and the comparison is `decide (a = b)` with
 `of_decide_eq_true` as its soundness — no hand-rolled `eqb` needed.
+
+Also used outside the dedup checker, as of 2026-12-01: the raft-proofs lifting line
+(`lift/clean-rung1-1126`) names `HeapCell.eqb_sound` from this file (docs/surfaces.md).
 -/
 
 namespace GoLean.GoCore.Machine
