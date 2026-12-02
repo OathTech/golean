@@ -1,0 +1,155 @@
+# Sequentializing an `unseq` sweep: design note (PROPOSAL)
+
+2026-12-02, [AGENT] lane `design/unseq-forced-1202`. A proposal for the owner; nothing here is
+built. The direction is the [USER]'s (relayed by the raft-proofs session 2026-12-01, and taken
+up by the [USER] here 2026-12-02: design condition (A) ahead of the customer's measurement,
+as a theorem worth offering either way). Decisions D1 to D4 in §5 are open.
+
+## 1. The question
+
+An `unseq` sweep runs a graph of occurrences under a scheduler that, at each pick, consults the
+choice stream at bound `|ready|` (`stepUnseqNext`, `StepFn.lean`; site `unseqNext`). When can a
+sweep be replaced by a sequential program? Two conditions were proposed:
+
+- **(A) forced**: at every scheduler status the sweep can reach, at most one occurrence is
+  ready. Then the scheduler never draws (a consult at bound ≤ 1 pops nothing and records
+  nothing: `Choices.consumeAtE_le_one`) and the order of occurrences is a function of the graph
+  and of the guards' outcomes.
+- **(B) independent**: several occurrences are ready but their effects commute. Then the result
+  does not depend on the picks, but the stream IS consumed and the picks ARE recorded.
+
+This note designs (A). §6 says what (B) would need and why (A) may not cover the customer's
+graphs.
+
+## 2. What the scheduler is, read from the code (`be8601c7`)
+
+The sweep frame is `.unseqK g thenB st tg env ph k`: the graph, the completion statement, one
+`UnseqStatus` per occurrence (`active` / `done` / `skipped`), the table of frozen target plans,
+the sweep's environment, a phase (`pick` / `run i` / `wait i`) and the tail.
+
+- **Enter** (`stepUnseqEnter`): static checks (`wellFormed?`, `unseqEntryCheck?`), then one cell
+  per binder in a pushed scope; status all `active`, phase `pick`.
+- **Pick** (`stepUnseqNext … .pick`): refuse an invalid join (`skippedDep?`); if nothing is
+  active, check the completion's consumers (`unproducedConsumer?`) and hand the phase-2 stores
+  to the ordinary store spine, then `thenB`; otherwise consult at bound `(g.ready st).length`
+  and move to `run i` for the picked ready occurrence; refuse if nothing is ready.
+- **Run / wait**: the body runs. A value head, an invocation, a receive, an allocation and a
+  wide built-in run as ordinary machine code UNDER the frame and return to it; a load, a target
+  plan and a guard are one step.
+- **The status changes in exactly two ways.** An occurrence that completes becomes `done`
+  (`st.set i .done`). A guard that decides against its region skips the region
+  (`skipRegion`), marks the region's completion occurrence `done`, and becomes `done`
+  (`unseqGuard`). No occurrence ever returns to `active`.
+- A panic or a refusal inside an occurrence ends the sweep: the frame is unwound, not resumed.
+
+So the STATUS is a small transition system of its own: from `st`, an occurrence `i ∈ g.ready st`
+runs, and the next status is a pure function of `g`, `st`, `i` and — for a guard only — of which
+way it decided. `ready`, `skipRegion`, `allSettled` and the rest are already total, computable
+functions on lists (`Unseq.lean`). Nothing about stores or values is needed to talk about it.
+
+## 3. Why a statement-level rewrite is NOT proposed
+
+The customer's first wish was `linearize : UnseqGraph → Stmt → Option Stmt` with «the sweep
+runs like this statement». Reading the bodies against the statement syntax, that is not
+available today:
+
+- **Frozen target plans have no statement form.** A `target` occurrence produces a `TargetRef`
+  into the frame's table and a `load` reads through it; a phase-2 store writes through it. A
+  `Stmt` resolves its targets inside one assignment, in that assignment's own order. Every
+  sweep that assigns anything has `target` occurrences, so excluding them excludes the sweeps
+  that matter. Giving plans a statement form means new syntax in the trusted interpreter.
+- **A value head's store is not an assignment's store.** `stepUnseqValue` writes the binder
+  cell with `Mem.store`; `Stmt.assign` goes through `storeTarget` and `Mem.storeThrough`, which
+  retags. They agree on most values and not by construction.
+- **A guard's region need not be contiguous** in the forced order, so `ifThenElse` over it is
+  not always the same program.
+- **Step counts and labels differ**, so «equal» would have to mean equal final configuration,
+  store, stream, picks, output and concatenated trace — a relation between runs, with the
+  refusal points (the static checks, `unproducedConsumer?`, the anchor freeze) excluded.
+
+None of this is needed for the customer's use: its lifter works from the sweep's own step
+functions and can emit sequential code itself once the ORDER is known to be a function. So the
+proposal is at that level.
+
+## 4. What is proposed
+
+One new module beside the machine (`GoLean/GoCore/UnseqForced.lean`), proofs and pure
+definitions only; nothing the machine runs changes.
+
+**Definitions.**
+
+- `UnseqGraph.guardSkip g st i out` — the status after guard `i` decides against its region:
+  what `unseqGuard` computes, as a function (with an equation tying it to `unseqGuard`).
+- `UnseqGraph.Reach g : List UnseqStatus → Prop` — the statuses the scheduler can reach: the
+  initial one; from a reachable `st` and `i ∈ g.ready st`, `st.set i .done`; and, when `i` is a
+  guard with completion binder `out`, also `g.guardSkip st i out`.
+- `UnseqGraph.next? g st := (g.ready st)[0]?` — the occurrence a forced scheduler runs.
+- `UnseqGraph.forced g : Bool` — computed: walk from the initial status, require
+  `(g.ready st).length ≤ 1` at each status, follow the one ready occurrence, branch both ways
+  at a guard; fuel = the number of occurrences (each step retires at least one `active`
+  occurrence, none comes back). At most `2^(number of guards)` paths.
+
+**Statements.**
+
+1. **No draw at one status** (needs no `forced`): if `(g.ready st).length ≤ 1`, the pick step is
+   an equation with the stream returned UNTOUCHED and NO pick record — it goes to `run i` for
+   `g.next? st = some i`, to phase 2 when settled, or to the named refusals. A consumer that
+   can evaluate `ready` at its concrete statuses can use this alone.
+2. **`forced` is sound**: `g.forced = true → g.Reach st → (g.ready st).length ≤ 1`.
+3. **The machine stays in `Reach`**: an invariant on the frame's own data,
+   `SweepInv g st ph` (`Reach g st`, and in phase `run i` / `wait i` the occurrence `i` is ready
+   at `st`), preserved by each of the three step functions — stated on their results: whenever
+   `stepUnseqNext` or `stepUnseqValue` answers a configuration that is this sweep's frame, the
+   new status and phase satisfy it. `stepUnseqEnter` establishes it.
+4. **The corollary a lifter uses**: for a forced graph, at every pick of the sweep the step is
+   statement 1's equation — no draw, and the occurrence is `g.next? st`.
+
+These are the «equation at the level of the sweep's own step functions» the customer named as
+sufficient. With them a sweep over a forced graph is, step by step, a deterministic sequence
+that branches only at guards.
+
+**Not proposed now: the run-level statement** («along any `Prefix` from the sweep's entry, no
+step at this frame draws»). It needs the machine's stack discipline as a theorem — that code
+running under a frame leaves the frame as it is until control returns to it or unwinds past it
+— which does not exist as a named fact today. It also has to be about THIS frame: an invoked
+function may run a sweep of its own that does draw. See D3.
+
+## 5. Decisions for the owner
+
+- **D1. Level.** Sweep-level, as in §4 (recommended), or a statement-level `linearize`. The
+  second needs new statement syntax for frozen plans — an edit to the trusted interpreter and
+  the frontend's wire — or a restriction that excludes every sweep with an assignment.
+- **D2. What `forced` quantifies over.** Both outcomes of every guard, as the customer asked
+  (recommended: it is decidable from the graph alone and errs on the safe side; a guard outcome
+  that cannot happen for value reasons may make a graph read as not forced). Statement 1 is
+  there for a consumer that knows more.
+- **D3. The run-level statement.** Not now (recommended): no consumer has asked for it, and it
+  costs a stack-discipline theorem. If wanted later it is built on statements 1 to 3.
+- **D4. Contract.** Nothing frozen until a consumer has used the statements once (the rule
+  already followed for the renaming development).
+
+## 6. Expectation, and (B)
+
+A caution before the customer's measurement arrives. Go leaves the order of operand evaluation
+unspecified among non-call operands, so in `a.x == b.x && …` the two reads of each comparison
+are both ready at once: the ready set has two members and the graph is NOT forced, although the
+result plainly does not depend on the order. The three functions the customer named
+(`isHardStateEqual`, `MustSync`, `ConfState.UnmarshalMessage`) look like that shape. If so, (A)
+is a true and cheap theorem that does not reach them, and (B) is the one they need.
+
+What (B) would take, for scoping later:
+
+- a notion of what an occurrence touches. The access trace is the natural carrier; the
+  statements so far do not relate traces, and the binder cells are private to the sweep, which
+  helps;
+- a commutation lemma for two ready occurrences with disjoint footprints (a diamond), and from
+  it «every schedule reaches the same final status, store and values» for SUCCESSFUL sweeps;
+- an account of the stream: the same number of draws at the same bounds on every schedule is
+  NOT automatic (the ready-set sizes along two schedules of the same graph can differ), so the
+  honest statement gives the draws as a function of the schedule taken, or restricts to graphs
+  where the sizes agree;
+- panics: with two occurrences that can both panic, which panic is raised depends on the
+  schedule. The exact statement is for successes; for panics it is «some occurrence's panic».
+
+A first useful special case of (B) is narrower and much cheaper: ready occurrences that are all
+LOADS or pure value heads of cells no ready occurrence writes — reads commute with reads.
