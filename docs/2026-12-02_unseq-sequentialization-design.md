@@ -3,7 +3,14 @@
 2026-12-02, [AGENT] lane `design/unseq-forced-1202`. A proposal for the owner; nothing here is
 built. The direction is the [USER]'s (relayed by the raft-proofs session 2026-12-01, and taken
 up by the [USER] here 2026-12-02: design condition (A) ahead of the customer's measurement,
-as a theorem worth offering either way). Decisions D1 to D4 in §5 are open.
+as a theorem worth offering either way).
+
+**Scope agreed with the customer 2026-12-02** (its session's answers, relayed — a consumer's
+statement of what it would use, at the [USER]'s request that the two sessions agree; §7): the
+GRAPH-LEVEL part of §4 only. BUILT: `GoLean/GoCore/UnseqForced.lean` — `guardSkip`, `Reach`,
+`next?`, `forced`, `forced_ready`, `unseqGuard_status`. NOT built, no consumer: statements 1 and
+3 of §4, a run-level statement, and all of (B). Decisions D1 and D2 are settled by that scope as
+recommended; D3 and D4 stand as recommended.
 
 ## 1. The question
 
@@ -153,3 +160,34 @@ What (B) would take, for scoping later:
 
 A first useful special case of (B) is narrower and much cheaper: ready occurrences that are all
 LOADS or pure value heads of cells no ready occurrence writes — reads commute with reads.
+
+## 7. The customer's measurement and answers (2026-12-02, relayed)
+
+**Measurement.** Of the 24 sweeps in its lowered program, two are forced — `isHardStateEqual`
+and `MustSync`, both `&&` / `||` chains over METHOD CALLS: the calls are ordered by `after`
+edges and each right-hand side is a guard's region. (§6's expectation was wrong for these two:
+it assumed bare field reads.) The third sweep of its target, `*x.AutoLeave = decodeBool(v)`, is
+not forced: a call and the store target's operand evaluation are ready together. The other 21
+are not forced either: two to six field-read value heads ready at once beside ordered calls. No
+sweep in the subject has a `load`, a receive or a `wide`.
+
+**What it would use.** Its first rung's sweep rule is already proved against the three step
+functions and yields its own lifted loop, which consults the stream with the machine's own
+`consumeAtE` at `(g.ready st).length`. So linearization is, for it, an equation between its own
+lifted programs, proved by induction along the forced order. From GoLean it wants ONE definition
+of forced: `guardSkip` with the equation tying it to `unseqGuard`, `Reach`, `next?`, a `forced`
+that reduces on a closed graph (structural recursion on fuel; `false` on a malformed path), and
+its soundness. It would not use an equation at `stepUnseqNext`, a frame invariant, or a
+run-level statement.
+
+**On (B).** It would not apply it in its lifter at all: commutation of two occurrence bodies is a
+fact about a callee or about aliasing, and the lifter uses schematic facts only, so an unforced
+sweep stays in scheduler form. Independence would be argued above the lift, per function, and
+that layer is not started. If it is: the status-level diamond and the pure scheduler replay
+(§6) are the parts wanted from GoLean, with guard outcomes as a function of the occurrence
+index; the commutation theorem is better stated over its lifted loop. The pairs that actually
+occur as ready together are value-head against value-head and value-head against call, so the
+one-step read bodies a machine-side lemma could discharge cheaply cover almost nothing real;
+and successes alone would not be enough in the end (a field read through a nil pointer beside a
+call is the realistic panic).
+
