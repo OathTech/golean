@@ -448,6 +448,8 @@ if [ "$RUN_DIFF" -eq 1 ]; then
   esac
   step "unseq scheduler, Stage B (scripts/check-unseq-scheduler — enumerates whole tape spaces)"
   run_gate "unseq scheduler (reference sets over all tapes, named refusals, replay)" bash scripts/check-unseq-scheduler
+  step "raft subject under go and under the machine (scripts/check-raft-twin — the twin's deterministic schedules, both oracles)"
+  run_gate "raft twin differential (8 schedules over raftsubject/: go run = machine, traces equal; the abort by membership)" bash scripts/check-raft-twin
 
   # Speedbump: two tracked files are GENERATED from the oracle and consumed as
   # bytes (Tests/FloatVectors.lean by the eval tests; inittask-std.tsv by the

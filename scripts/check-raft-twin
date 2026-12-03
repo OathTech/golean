@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# check-raft-twin — RUN the lowered raft subject against Go ([AGENT] lane gate/raft-twin-1203,
+# 2026-12-03; the [USER]'s direction of the same day: the raft code must actually run on the
+# machine against Go, not only be pinned).
+#
+# scripts/check-frontend-pins pins the raft twin's WIRE byte for byte; it never executes it.
+# This check executes it: every deterministic schedule of the machine-twin harness
+# (tools/raftsubject/twin-lib.go and its thin mains — n RawNodes over the vendored subject
+# raftsubject/, the network a message multiset, the safety checks per step) is run under BOTH
+# oracles by tools/raftsubject/runprobe.py —
+#
+#   1. `go run` (the pinned oracle toolchain; GOPATH mode, no module needed: the subject's
+#      protobuf stand-in replaces the runtime), and
+#   2. the machine (a fresh native-frontend export, then `golean native-json-run`) —
+#
+# and the two observations must AGREE: the whole per-step trace string for a schedule that
+# ends normally, membership in the admitted panic texts for the one schedule that aborts.
+#
+# What it covers: single-node bring-up; ticks below the jitter site; the n=3 twin; the
+# perturbed delivery orders; elections with proposals and commits; a hand-encoded ConfChange
+# with an unknown group through RawNode; a malformed ConfChange that aborts (at both slots of
+# the codec's init pick). What it does NOT cover, and must not be read as covering: the
+# choice-driven twin (Go samples one delivery order, the machine one stream: not a strict
+# twin), timeout-driven elections (the jitter draw), the upstream tests and interaction
+# scripts, the `Node` API (not in the subject), and the customer's own assembly of the subject.
+#
+# Fail closed: a missing tool, a build failure, a frontend refusal, a machine stop, fuel
+# exhaustion or any disagreement is exit 1 with the probe named; nothing is skipped.
+set -uo pipefail
+export LC_ALL=C
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$ROOT"
+. "$ROOT/scripts/cap.sh"
+
+fail() { echo "check-raft-twin: FAIL — $*" >&2; exit 1; }
+
+command -v go >/dev/null 2>&1 || fail "no go on PATH (the oracle toolchain is required; fail closed)"
+command -v python3 >/dev/null 2>&1 || fail "no python3 on PATH (tools/raftsubject/runprobe.py; fail closed)"
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/check-raft-twin.XXXXXX")" || fail "cannot create a scratch directory"
+trap 'rm -rf "$WORK"' EXIT
+
+cap lake build golean > /dev/null || fail "golean build failed (fail closed)"
+GO111MODULE=off go build -o "$WORK/nativefrontend" ./tools/nativefrontend \
+  || fail "native frontend build failed (fail closed)"
+
+# The abort schedule's two admitted texts: the codec's init pick chooses the spelling — slot 0
+# an ordinary space, slot 1 U+00A0 (written as an escape here; runprobe decodes \uXXXX).
+PANIC0='proto: cannot parse invalid wire-format data'
+PANIC1='proto:\u00a0cannot parse invalid wire-format data'
+total=0
+run_probe() {
+  local name=$1; shift
+  local start end out rc=0
+  start=$(date +%s)
+  out="$(cap python3 tools/raftsubject/runprobe.py --frontend "$WORK/nativefrontend" \
+          --golean "$ROOT/.lake/build/bin/golean" --out "$WORK/rp-$name" "$@" 2>&1)" || rc=$?
+  end=$(date +%s)
+  total=$((total + end - start))
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out" | tail -30 >&2
+    fail "[$name] the two oracles did not both answer and agree (runprobe exit $rc; output above)"
+  fi
+  local verdict
+  verdict="$(printf '%s\n' "$out" | grep '^runprobe: PASS' | tail -1)"
+  [ -n "$verdict" ] || { printf '%s\n' "$out" | tail -30 >&2; fail "[$name] runprobe exited 0 without a PASS line"; }
+  echo "check-raft-twin: ok [$name] ($((end - start)) s) — ${verdict#runprobe: }" | cut -c1-200
+}
+
+LIB=(--lib twin-lib.go)
+CODEC=(--lib twin-lib.go --lib twin-codec-lib.go)
+run_probe single      --main twin-single-main.go  "${LIB[@]}" --function probeTwinSingle
+run_probe ticks       --main twin-ticks-main.go   "${LIB[@]}" --function probeTwinTicks
+run_probe twin        --main twin-main.go         "${LIB[@]}" --function probeTwin
+run_probe perturb     --main twin-perturb-main.go "${LIB[@]}" --function probeTwinPerturb
+run_probe elect       --main twin-elect-main.go   "${LIB[@]}" --function probeTwinElect
+run_probe codec-group --main twin-codec-group-main.go "${CODEC[@]}" --function probeTwinCodecUnknownGroup
+run_probe codec-abort-slot0 --main twin-codec-abort-main.go "${CODEC[@]}" --function probeTwinCodecAbort \
+  --expect-panic-member "$PANIC0" --expect-panic-member "$PANIC1"
+run_probe codec-abort-slot1 --main twin-codec-abort-main.go "${CODEC[@]}" --function probeTwinCodecAbort \
+  --choices 1 --expect-panic-member "$PANIC0" --expect-panic-member "$PANIC1"
+
+echo "check-raft-twin: PASS — 8 raft-subject schedules run under go and under the machine, all agree ($total s)"

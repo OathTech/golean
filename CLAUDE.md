@@ -124,8 +124,14 @@ paragraph replaced the 2026-09-04 consumer-interface pointer with
 - The fixture corpus (`Corpus/`, incl. the imported-goose cases)
   plus the top-level raft subject/harness (`raftsubject/`,
   `raftharness/`) is the test suite for the semantics — every
-  fixture is a differential test case first; the raft subject's
-  lowering is pinned by `scripts/check-frontend-pins`.
+  fixture is a differential test case first. The raft subject
+  itself is NOT a corpus row: its lowering is pinned byte for byte by
+  `scripts/check-frontend-pins`, and since 2026-12-03 its machine twin's
+  eight deterministic schedules are RUN under `go run` and under the
+  machine and must agree (`scripts/check-raft-twin`, a `--diff` gate
+  step; [USER] direction 2026-12-03 that the raft code run against the
+  machine — what the step does not cover is in its header). `raftharness/`
+  drives upstream raft natively and never reaches the machine.
 - No Prop-level relation is part of the product: the relational layer
   was retired 2026-10-20 ([USER] ruling, above; tag
   `relational/last-main-2026-10-20`), and with it the merge invariant
@@ -204,7 +210,9 @@ Everything else is untrusted tooling.
   cause, and a re-pin that moves a cause into a crash/non-verdict key or
   removes a row needs a `BUGS.md` Cases: line or a `# removed:` header
   line), every row, no cached tier, plus the unseq
-  scheduler's whole-tape-space check. Every heavy step runs through
+  scheduler's whole-tape-space check and, since 2026-12-03, the raft twin's
+  eight deterministic schedules under go and under the machine
+  (`scripts/check-raft-twin`). Every heavy step runs through
   `cap` (`scripts/cap.sh`): the box tool `capped` when it is on PATH, sized
   by `CAPPED_MEM_MAX` (default 32G; a COLD full build is the measured
   `CAPPED_MEM_MAX=64G scripts/ci` case), the bare command where it is

@@ -2,7 +2,7 @@
 
 Produces and validates `raftsubject/`, the vendored etcd-io/raft subject tree.
 Lives here rather than in `scripts/` because `scripts/` is the gate surface and
-this is subject engineering (raft lane W2); nothing in `scripts/ci` calls it.
+this is subject engineering (raft lane W2). Since 2026-12-03 `scripts/ci --diff` runs the twin's deterministic schedules through `runprobe.py` (`scripts/check-raft-twin`); nothing else here is called by the gate.
 
 | tool | what it does | when to run |
 |---|---|---|
@@ -46,6 +46,8 @@ module cache. None is capped, so none should be pointed at anything but this
 small tree.
 
 ## Known issues
+
+- `runprobe.py` with NO arguments runs `rawnode-probe-main.go`, which has failed on the `go run` leg since D-12 (the default logger is a bare `&DefaultLogger{}`, so `DefaultLogger.Infof` dereferences a nil `*log.Logger`): the probe installs no logger. It is the logger-teeth situation, not a machine disagreement. Use a twin main (each header gives its command line); `scripts/check-raft-twin` runs the eight deterministic ones under both oracles at every merge. Found 2026-12-03, [AGENT] lane gate/raft-twin-1203; the default is left as it is.
 
 - `runprobe.py --out` with a RELATIVE path broke the go-run leg (GOPATH must be absolute); found in route A S2 (2026-10-05), recorded [AGENT] train worker r66. FIXED 2026-10-26 with the ownership change below: the directory is resolved to an absolute path when it is claimed.
 - Since 2026-10-26 (deep-clean review DC09/DC10; `ownedout.py`): `runprobe.py --out`, `codeccheck.py --out` and `tracereplay.py`'s per-trace scratch are CLAIMED, never blindly erased — a new or empty directory, or one carrying the `.golean-raftsubject-scratch` marker an earlier run left, is taken; a populated directory these tools did not create is refused by name (before, `shutil.rmtree` ran on whatever `--out` named, even with `--keep`, and a failed deletion was swallowed). The machine leg's exit status must agree with its observation (0 iff `ok`; a process killed after flushing a matching observation is a failure, never agreement); `runprobe.py`'s negative modes require the Go PROGRAM's own stop (`go run`'s `exit status N` trailer), not any nonzero `go run`; `tracereplay.py` records the machine's exit status in every `machine-raw` stage and REFUSES to `--resume` a record without it. `raftharness` (DC08) validates `-scenario` against its table and requires `-iters` ≥ 1 and no positional arguments; its green line names the runs it rests on. The dependency-backed full harness and codec runs were NOT re-run for these changes (protobuf v1.36.11 is not in the offline module cache); the changes were exercised with subprocess controls only.
