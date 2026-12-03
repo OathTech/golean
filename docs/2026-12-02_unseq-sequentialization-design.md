@@ -191,3 +191,48 @@ one-step read bodies a machine-side lemma could discharge cheaply cover almost n
 and successes alone would not be enough in the end (a field read through a nil pointer beside a
 call is the realistic panic).
 
+
+## 8. The linear check (2026-12-03)
+
+**The defect.** `forcedFrom` recurses into BOTH outcomes of every guard, so a chain of `k`
+guards costs about `2^k`. The raft-proofs session measured it on its copy (relayed): 2 guards
+0.23 s, 5 guards 3.0 s, 7 guards 28.9 s, 8 guards a timeout.
+
+**Why no walk over reachable statuses is linear.** The reachable set is itself that large: a
+region that closed stays `done` or `skipped` for the rest of the sweep, so `k` independent
+guards give about `2^k` distinct reachable statuses. Memoising `forcedFrom` would not help; the
+check has to be sound by an argument, not by visiting the skipped sides.
+
+**The criterion** (`GoLean/GoCore/UnseqForcedFast.lean`, [AGENT] lane `core/unseq-fast-1203`;
+the shape agreed with the customer, relayed). Walk ONE path, the one on which every guard
+decides FOR its region: `pathFrom` / `path` (the statuses met while exactly one occurrence is
+ready, ending settled). At each guard on it, compute the status the guard leaves when it decides
+AGAINST its region (`guardSkip`) and require that this status (i) is `clean` — no active
+occurrence sits in the region of a `skipped` guard; (ii) has no skipped value dependency
+(`skippedDep?`, the machine's own refusal); (iii) read with `skipped` as `done` (`norm`), is a
+status of the same path. `resume?` answers the index of that status, so a guard's region is the
+path segment between the guard and its resume index; `forcedFast` is the conjunction over the
+path. Cost: one path of at most `occs.length + 1` statuses and one `skipRegion` per guard —
+polynomial in the graph, no dependence on the number of guard outcomes. A six-guard chain
+(19 occurrences) checks by `decide` in under two seconds; ten guards in about twelve.
+
+**The named relation.** `Below st Y`: the same length, the same ACTIVE occurrences, what is
+`done` in `st` is `done` in `Y`, and `Y` has no `skipped` entry. The ready set reads the status
+only through «active», «the guard is done», «the prerequisite is settled» and «the producer is
+done»; under `Below` the first and third agree outright, and the second and fourth agree once
+`st` is `clean` and has no skipped value dependency. So `ready_eq_of_below : Below st Y →
+g.clean st → g.skippedDep? st = none → g.ready st = g.ready Y` (and `ready_subset_of_below`
+from `Below` alone). The invariant `reach_below`: every reachable status is `Below` a path
+status, `clean`, with no skipped value dependency. Its skip step is `guardSkip_below`: from two
+statuses related by `Below`, `skipRegion` marks the same active occurrences (an induction over
+its fold of `skipOnce`, carrying «same active set; for an active occurrence, its guard is
+`skipped` on one side iff on the other»). The corollaries mirror `forced`'s: `forcedFast_ready`,
+`forcedFast_ready_eq`, `forcedFast_settled_of_ready_nil`. Beside them: `reach_length`, and
+`skippedBy` / `reach_skipped` (a reachable status has `skipped` entries only at occurrences
+some guard on the path can skip — what `Below` does not preserve).
+
+**`forced` stays.** `forcedFrom` / `forced` and their theorems are unchanged and remain the
+specification of «forced». No equivalence between `forcedFast` and `forced` is stated or proved
+(the customer does not want one): both are sound for the same conclusion about `Reach`, which is
+what a consumer uses. The plan of the proof held as written; nothing had to be added to
+`forcedFast` beyond the three checks above.

@@ -61,6 +61,7 @@ import GoLean.GoCore.StrictNullary
 -- Forced `unseq` graphs (one shared definition of «the scheduler never has a choice»): asked for
 -- by the raft-proofs lifting line, 2026-12-02 (docs/surfaces.md).
 import GoLean.GoCore.UnseqForced
+import GoLean.GoCore.UnseqForcedFast
 -- Retired 2026-12-01 (lane gate/coherence-1201, an [AGENT] proposal for the owner's confirmation;
 -- docs/ARCHIVE.md, tag coherence/last-main-2026-12-01): `InitDriverFacts` (raft-proofs G11),
 -- `PoolProjection` (the sequential-to-pool projections), `RenameEnv` and the `Admission*` family —
