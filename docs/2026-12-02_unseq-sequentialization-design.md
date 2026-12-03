@@ -236,3 +236,20 @@ specification of «forced». No equivalence between `forcedFast` and `forced` is
 (the customer does not want one): both are sound for the same conclusion about `Reach`, which is
 what a consumer uses. The plan of the proof held as written; nothing had to be added to
 `forcedFast` beyond the three checks above.
+
+**The completion's consumers** (the customer's second request, relayed, 2026-12-03). At a
+settled status the machine also requires `unproducedConsumer? st thenB = none`: every binder a
+phase-2 store reads and every cell the completion statement mentions has a producer that is
+`done`, not `skipped`. That reads exactly what `Below` forgets, and checking it at every end of
+the order tree is exponential again. The linear sufficient condition: (a) `skippedBy g p`, the
+occurrences ANY guard on the path can skip (for each path status with a ready guard, the
+`skipped` entries of its `guardSkip`); (b) `reach_skipped`: under `forcedFast`, a reachable
+status has `skipped` entries only inside `skippedBy` — the skip step of the simulation already
+shows that an entry `skipped` in the real result was skipped before or is skipped on the path
+side; (c) `consumersSafe g thenB`: every consumed binder (the value binders of `g.stores` and
+`thenB.names.filter g.isCell`, the set `unproducedConsumer?` blames) has a producer outside
+`skippedBy`; (d) `forcedFast_consumers : g.forcedFast → g.consumersSafe thenB → g.Reach st →
+g.allSettled st → g.unproducedConsumer? st thenB = none` — such a producer is not active
+(settled), not `skipped` (b), and is in range, so it is `done`. Sufficient, not necessary: a
+binder whose producer some guard can skip is refused even if every path that skips it also
+fails earlier.

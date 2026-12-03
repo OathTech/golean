@@ -25,9 +25,10 @@ value-depends on a skipped producer (`skippedDep?`, the machine's own refusal). 
 at each status by construction. The invariant is `reach_below`; the corollaries are
 `forcedFast_ready`, `forcedFast_ready_eq`, `forcedFast_settled_of_ready_nil`.
 
-`Below` does not preserve done-versus-skipped. For a consumer that needs it: `skippedBy` lists
-every occurrence some guard on the path can skip, and `reach_skipped` says a reachable status
-has `skipped` entries only there.
+`Below` does not preserve done-versus-skipped, which the completion's consumer check
+(`unproducedConsumer?`) reads. For that: `skippedBy` lists every occurrence some guard on the
+path can skip, `reach_skipped` says a reachable status has `skipped` entries only there, and
+`consumersSafe` / `forcedFast_consumers` give the linear sufficient condition.
 
 No equivalence between `forcedFast` and `forced` is stated or proved (by agreement).
 Everything is structural recursion over lists, so the checks reduce on a closed graph.
@@ -129,6 +130,18 @@ def skippedAt (g : UnseqGraph) (Y : List UnseqStatus) : List Nat :=
 /-- The occurrences ANY guard on the path `p` can skip (duplicates allowed). -/
 def skippedBy (g : UnseqGraph) (p : List (List UnseqStatus)) : List Nat :=
   p.flatMap g.skippedAt
+
+/-- The binders the completion consumes — the value binder of every phase-2 store and every
+binder cell the completion statement mentions (the set `unproducedConsumer?` blames) — are
+each produced by an occurrence that no guard on the path can skip. -/
+def consumersSafe (g : UnseqGraph) (thenB : Stmt) : Bool :=
+  match g.path with
+  | some p =>
+      (g.stores.map (·.2) ++ thenB.names.filter g.isCell).all fun v =>
+        match g.producer? v with
+        | some pv => !(g.skippedBy p).contains pv
+        | none => false
+  | none => false
 
 /-! ## Statuses pointwise -/
 
@@ -805,6 +818,52 @@ theorem forcedFast_settled_of_ready_nil {g : UnseqGraph} (hf : g.forcedFast = tr
     · rw [hi] at hn
       cases hn
 
+/-! ## The completion's consumers -/
+
+/-- **The completion's consumer check passes at every settled reachable status**, when every
+consumed binder's producer is an occurrence no guard on the path can skip: such a producer is
+not active (settled) and not `skipped` (`reach_skipped`), so it is `done`. -/
+theorem forcedFast_consumers {g : UnseqGraph} {thenB : Stmt} (hf : g.forcedFast = true)
+    (hs : g.consumersSafe thenB = true) {st : List UnseqStatus} (hr : g.Reach st)
+    (ha : g.allSettled st = true) : g.unproducedConsumer? st thenB = none := by
+  cases hp : g.path with
+  | none => simp [forcedFast, hp] at hf
+  | some p =>
+    obtain ⟨_, -, -, -, -, hl, hsk⟩ := reach_inv hf hp hr
+    have hprod : ∀ v, v ∈ g.stores.map (·.2) ++ thenB.names.filter g.isCell →
+        g.produced st v = true := by
+      intro v hv
+      simp only [consumersSafe, hp, List.all_eq_true] at hs
+      have h := hs v hv
+      cases hpv : g.producer? v with
+      | none =>
+        rw [hpv] at h
+        cases h
+      | some pv =>
+        rw [hpv] at h
+        have hnm : pv ∉ g.skippedBy p := by simpa using h
+        have hlt : pv < g.occs.length := (List.findIdx?_eq_some_iff_getElem.mp hpv).1
+        obtain ⟨s, hs'⟩ := getElem?_some_of_lt (hl ▸ hlt)
+        rw [produced_iff]
+        refine ⟨pv, hpv, ?_⟩
+        cases s with
+        | done => exact hs'
+        | skipped => exact absurd (hsk pv hs') hnm
+        | active =>
+          have := List.all_eq_true.mp ha pv (List.mem_range.mpr hlt)
+          rw [hs'] at this
+          exact absurd this (by decide)
+    simp only [unproducedConsumer?]
+    split
+    · rename_i msg heq
+      obtain ⟨⟨t, v⟩, hm, hx⟩ := List.exists_of_findSome?_eq_some heq
+      have hv : v ∈ g.stores.map (·.2) ++ thenB.names.filter g.isCell :=
+        List.mem_append_left _ (List.mem_map.mpr ⟨(t, v), hm, rfl⟩)
+      simp [hprod v hv] at hx
+    · rw [List.findSome?_eq_none_iff]
+      intro v hv
+      simp [hprod v (List.mem_append_right _ hv)]
+
 end UnseqGraph
 
 /-! ## Closed graphs, by reduction -/
@@ -883,6 +942,16 @@ example : (nested.path.bind fun p => p[1]?.bind fun Y => nested.resume? p Y 1 21
 
 example : (nested.path.bind fun p => p[3]?.bind fun Y => nested.resume? p Y 3 23)
     = some 6 := by decide
+
+/-! The completion's consumers on the one-guard chain: the guard's completion binder (cell 6,
+produced by `join7`, which a skip marks `done`) is safe to consume; a binder produced inside
+the region by another occurrence (cell 9, `op6`) is not. -/
+
+example : andChain.skippedBy (andChain.path.getD []) = [4, 5, 6] := by decide
+
+example : andChain.consumersSafe (.assign (.var 0) (.var 6)) = true := by decide
+
+example : andChain.consumersSafe (.assign (.var 0) (.var 9)) = false := by decide
 
 end UnseqForcedFastExamples
 
