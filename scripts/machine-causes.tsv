@@ -37,3 +37,13 @@ decoder-duplicate-function-id	error	duplicate function id
 machine-panic	panic	runtime error:
 decoder-unseq-head-not-admitted	error	outside the admitted fragment
 convert-to-bool-arm	unsupported	conversion to GoLean.GoCore.Ty.bool
+len-nil-pointer-operand	unsupported	len for non-array/slice/map value GoLean.GoValue.nil
+convert-to-pointer-defined-arm	unsupported	conversion to GoLean.GoCore.Ty.pointer (GoLean.GoCore.Ty.defined
+interface-cell-unboxed-bool	stuck	expected interface value, got GoLean.GoValue.bool
+int-eq-interface-operand	stuck	int equality expected int operands, got
+mismatched-add-operands	stuck	mismatched + operands
+nil-slice-operand	stuck	expected slice value, got GoLean.GoValue.nil
+decoder-unseq-allocation-type	error	unseq: allocation '
+decoder-unseq-local-atom-annotation	error	disagrees with its declaration
+decoder-unseq-boxes-non-atom	error	boxes a non-atom
+decoder-node-no-type	error	carries no `type`

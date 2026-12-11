@@ -1,0 +1,2 @@
+# id	subject	args	expected_status	expected_reason	features	lane	why	params
+-	prespawnBufferedFree	-	ok	-	goroutines,channels,race,close,closures	confluent	the second receive orders the child's read of x after main's write, and the close orders main's return read after the child: one answer on every schedule; a race member is the detector's false positive	width=4,sites=32

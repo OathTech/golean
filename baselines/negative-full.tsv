@@ -1,6 +1,10 @@
 # GoLean negative-corpus (compile-rejection) baseline
 # recorded: 2026-08-18  commit: f68a4d86+ (spec-truth P3 slice 2)  oracle: go build (rejection)  [header corrected 2026-08-31: the old "+ frontend fail-closed" conjunct claimed a check that does not exist — scripts/coverage-negative invokes no GoLean tool (p2-fact claim 5)]
-# manifest_cases: 645  pass: 643  fail: 2
+# manifest_cases: 646  pass: 643  fail: 3
+# re-pinned: 2026-12-11 [AGENT], lane records/pr4-audit-bugs-1211 (base 69437e4a) — BUG-444 ROWED ([USER] direction 2026-12-11): ONE row ADDED,
+#   born FAIL/frontend-accepts: builtins/audit-1208-print-global-struct-beside-call (gc rejects println of a package-level struct beside a
+#   call; the frontend exports it). 645 -> 646, PASS 643 unchanged, FAIL 2 + 1 = 3; no other row moved. From the same full run as the
+#   differential baseline's note of this date (scripts/ci --diff, RESULT: PASS).
 # re-pinned: 2026-11-08 [AGENT], lane frontend/fix-print-builtin-1108 (base e169ec49, the train-33 stage) — BUG-430 FIXED: an array or struct
 #   print operand is gc's REJECTION (walk/builtin.go badtype «illegal types for operand: print») and the frontend now refuses it as one — the
 #   whole export, type-check class, gc's text (tools/nativefrontend/emit.go printOperandKind, wire.go gcRejection) — where it had EXPORTED the
@@ -979,3 +983,4 @@ PASS	strings/sweep-s21-sprintf-nonstring-format	-
 PASS	builtins/sweep-s22-print-array-operand	-
 PASS	builtins/sweep-s22-print-nil-operand	-
 PASS	builtins/sweep-s22-print-struct-operand	-
+FAIL	builtins/audit-1208-print-global-struct-beside-call	frontend-accepts

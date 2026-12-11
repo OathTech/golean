@@ -12630,8 +12630,9 @@ DISPOSITION: BUG-280's third disposition applied ([AGENT] 2026-11-09, under the 
 ## BUG-433 — `raceUpdate` skips pre-spawn buffered-channel `slotOp`s (`threads.size ≤ 1`), permanently desynchronizing `ChanClocks` for `cap ≥ 2` (both false-negative and false-positive race verdicts)
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations --max-sites 32` against `go run -race`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: race/audit-1208-prespawn-buffered
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations --max-sites 32` against `go run -race`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red. The row pins the false positive (the race-free program; the row is red at `confluent` on the `race` member). The false negative has no row: the racy program's set holds `race` beside the unflagged `ok 1` member, and the `racy` lane asks only that `race` be a member.
 
 WHAT: `raceUpdate` short-circuits whenever `m'.threads.size ≤ 1`, and `$pkginit` runs without a `RaceState`. When main (or `init()`) performs `k` net sends on a buffered channel of capacity `C ≥ 2` (`k % C ≠ 0`) before the first `go` statement, `ChanClocks.sendCount` stays `0` while the buffer holds `k` elements. After a second goroutine spawns, the `(k+1)`-th send writes to `slots[0]` instead of `slots[k % C]`, while the 1st receive reads `slots[0]` and the `(k+1)`-th receive reads empty `slots[k % C]`. This produces BOTH a **false negative** (racy `ch := make(chan int, 2); ch <- 1; x := 0; go func(){ x = 1; ch <- 2 }(); <-ch; return x` emits `status: ok, value: 1` with no race, which is unreachable in race-free Go) and a **false positive** (race-free `ch := make(chan int, 2); ch <- 1; x := 0; done := make(chan struct{}); go func(){ <-ch; <-ch; _ = x; close(done) }(); x = 1; ch <- 2; <-done` emits `status: race` under `coverage-observations` while `go run -race` is green).
 
@@ -12640,8 +12641,9 @@ WHERE: `GoLean/GoCore/Multi.lean:1934-1935` (`raceUpdate`), `GoLean/GoCore/Race.
 ## BUG-434 — `make(chan T, n)` with zero-size `T` and unsigned `n ≥ 2^63` succeeds with negative wrapped `cap(ch)` instead of panicking
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: channels/audit-1208-makechan-zero-size-huge
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `var n uint64 = 1 << 63; ch := make(chan struct{}, n); return cap(ch)` — real Go panics with `makechan: size out of range`; GoLean returns `status: ok` with value `-9223372036854775808`.
 
@@ -12650,8 +12652,9 @@ WHERE: `GoLean/GoCore/Machine.lean:1859-1862` (`applyStmtOpValueCore.planWith`, 
 ## BUG-435 — `make([]T, len[, cap])` with zero-size `T` and unsigned `len`/`cap ≥ 2^63` refuses `unsupported` (`sliceCapBudget`) instead of raising the recoverable `makeslice` panic
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: slices/audit-1208-makeslice-zero-size-huge
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `var n uint64 = 1 << 63; _ = make([]struct{}, n)` inside a `defer`/`recover` — real Go panics with `runtime error: makeslice: len out of range` (recoverable); GoLean bypasses the panic check and refuses with `status: unsupported` (`sliceCapBudget`).
 
@@ -12660,8 +12663,9 @@ WHERE: `GoLean/GoCore/Machine.lean:1767-1782` (`applyStmtOpValueCore.planWith`, 
 ## BUG-436 — `degradeGotoDeclares` misses `chan-recv` (`"targets"`), `unseq` (`"then"`), and `"block"` in `goto` functions — silent wrong value `0`
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: control-flow/audit-1208-goto-declares/chan-recv, control-flow/audit-1208-goto-declares/unseq
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: In a function containing `goto`, top-level `v := <-ch; goto L; L: return v` (and `x := g + f(); goto L; L: return x` lowered via `unseq`) return `0` in GoLean with `status: ok`, where real Go returns `42` and `30`.
 
@@ -12670,8 +12674,9 @@ WHERE: `tools/nativefrontend/emit.go:2609-2670` (`degradeGotoDeclares`, called f
 ## BUG-437 — `fmt.Sprint` / `Sprintln` / dynamic `Sprintf` render `"%!v(PANIC=...)"` instead of `"<nil>"` when a typed-nil pointer's `String()` or `Error()` explicitly panics
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: fmt/audit-1208-nil-stringer-explicit-panic
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `type T struct{ s string }; func (t *T) String() string { panic("boom") }; var p *T; fmt.Sprint(p)` — real Go returns `"<nil>"` (`fmt/print.go` `catchPanic`); GoLean returns `status: ok` with `"%!v(PANIC=String method: boom)"`. (Unlike a nil-dereference panic inside `String()`, an explicit string panic does not trigger BUG-099's `r.(error)` refusal.)
 
@@ -12680,8 +12685,9 @@ WHERE: `tools/nativefrontend/stdlibshim.go:496-504` (`goleanShimFmtErrorCall`), 
 ## BUG-438 — `walkFormatterBoxing` misses tuple-forwarding boxing of `fmt.Formatter` (`sink(pair())`, `return pair()`, `var a, b any = pair()`) — silent wrong value
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: fmt/audit-1208-formatter-tuple-boxing
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: When a type `F` implements both `fmt.Stringer` (`"STR"`) and `fmt.Formatter` (`"FMT"`) and is boxed into `any` via tuple forwarding (`func pair() (F, int); sink(pair())` where `sink(a any, _ int) string { return fmt.Sprint(a) }`), real Go returns `"FMT"`, while GoLean exports without refusal and returns `status: ok` with `"STR"`.
 
@@ -12690,8 +12696,9 @@ WHERE: `tools/nativefrontend/fmtdesugar.go:794-857` (`walkFormatterBoxing`: `cal
 ## BUG-439 — `fmt.Fprint` desugar ignores `fmt.Stringer` and `error` on defined string types — silent wrong value
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; code-verified in `fmtdesugar.go:344-384`; live run requires `deps/go` for `*strings.Builder`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: fmt/audit-1208-fprint-named-string-stringer
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; code-verified in `fmtdesugar.go:344-384`; live run requires `deps/go` for `*strings.Builder`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red. (The audit recorded this one as code-verified; the row runs it: the machine answers `hi`.)
 
 WHAT: `type S string; func (s S) String() string { return "custom:" + string(s) }; fmt.Fprint(&b, S("hi"))` — real Go invokes `String()` and writes `"custom:hi"`; GoLean's `Fprint` desugar converts `S("hi")` directly to `string` and calls `b.WriteString("hi")`.
 
@@ -12700,8 +12707,8 @@ WHERE: `tools/nativefrontend/fmtdesugar.go:344-384` (`emitFmtCall`, `if fn == "F
 ## BUG-440 — `unseqAddrTaken` misses pointer-receiver method values (`f := s.Inc`), under-approximating Go's evaluation-order nondeterminism
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: none (no differential row can pin it: gc realizes one member of the set the spec permits (2), the machine answers the same one, and a row would pass — the defect is the missing member, visible only to `coverage-observations` (`sites=0, observations=1`); replayed 2026-12-11)
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations`, not yet rowed in `baselines/native-full.tsv`.
 
 WHAT: `var s S; f := s.Inc; return s.N + f()` (where `func (s *S) Inc() int { s.N++; return s.N }`) — Go's spec permits `{1, 2}`, while GoLean misclassifies `s` as non-address-taken (`sites=0, observations=1`, returning only `{2}`). Even inside an admitted sweep `sink(s, f(), g)`, `s` is emitted as a bare atom read at `invoke` (`observations=1`, `{111}` only, missing `{11}`).
 
@@ -12710,8 +12717,9 @@ WHERE: `tools/nativefrontend/unseq.go:566-603` (`unseqAddrTaken`) and `tools/nat
 ## BUG-441 — `select { case v, ok = <-ch: }` with interface-typed `ok` (`var ok any`) omits `wrapInterfaceConversion` and hits `stuck`
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: channels/audit-1208-select-ok-into-any
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `var v int; var ok any; select { case v, ok = <-ch: }` — real Go boxes `bool` into `ok` and succeeds; GoLean stores a raw `GoValue.bool` into the `any` cell and hits `status: stuck` (`"expected interface value, got GoLean.GoValue.bool true"`).
 
@@ -12720,8 +12728,9 @@ WHERE: `tools/nativefrontend/emit.go:13252-13272` (`selectRecvClause`) wraps `lh
 ## BUG-442 — `fmtcomposite.go` looks up blank struct fields by name `"_"`, hitting `stuck` on structs with multiple blank fields of different types
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: fmt/audit-1208-blank-fields-composite
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `type S struct { _ int; _ string; A int }; fmt.Sprintf("%v", S{0, "", 1})` — real Go returns `"{0  1}"`; GoLean hits `status: stuck` (`"mismatched + operands: GoLean.GoValue.string ... and GoLean.GoValue.int 0 ..."`).
 
@@ -12730,8 +12739,9 @@ WHERE: `tools/nativefrontend/fmtcomposite.go:301-327` (`fmtRenderValue`, lines `
 ## BUG-443 — non-interface `==`/`!=` `any` comparison admitted into `unseq` without interface boxing hits `stuck`
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: evalorder/audit-1208-unseq-eq-any
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `var a any = 1; sink(g == a, bump())` — real Go returns `false`; GoLean hits `status: stuck` (`"int equality expected int operands, got GoLean.GoValue.int 2 ... and GoLean.GoValue.interface ..."`).
 
@@ -12740,8 +12750,8 @@ WHERE: `tools/nativefrontend/unseq.go:853-861` checks only `v.X` (not `v.Y`) for
 ## BUG-444 — `println(s, bump())` with a named struct read from a package-level variable or through a pointer dereference admitted into `unseq`, accepting illegal Go and hitting `stuck`
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: none (a compile-NEGATIVE row pins it, which a `- Cases:` line cannot list (check-bugs reads the differential baseline): `builtins/audit-1208-print-global-struct-beside-call`, red at `frontend-accepts` in `baselines/negative-full.tsv` since 2026-12-11)
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`.
 
 WHAT: `type S struct{ X int }; var s S` at package level, then `println(s, bump())` (also `println(*p, bump())`, and the same statement under `defer` or in a func literal) — real Go refuses to compile (`illegal types for operand: print`); GoLean exports a wire and hits `status: stuck` (`"print of an operand gc's print does not accept: GoLean.GoValue.struct ..."`).
 
@@ -12750,8 +12760,9 @@ WHERE: `tools/nativefrontend/unseq.go:2127-2144` (`unseqClassify` `*ast.ExprStmt
 ## BUG-445 — boxing `&x` into `any` inside an admitted `unseq` sweep exports a wire that `NativeToIR.lean` rejects (`boxes a non-atom`)
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: evalorder/audit-1208-unseq-box-addr
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `sinkAny(&x, g+bump())` (and `[]any{&x}`, `map[int]any{1: &x}`, `S{F: &x}` in an admitted sweep) — real Go runs cleanly (`4`); GoLean fails whole-wire decode with `status: error` (`"unseq: hidden read in an argument — ... boxes a non-atom; refused by name"`).
 
@@ -12760,8 +12771,9 @@ WHERE: `tools/nativefrontend/unseq.go:629-650, 1293, 1310, 1332, 1701` and `unse
 ## BUG-446 — `len(f())` / `cap(f())` on a non-constant `nil` pointer to a defined array type (`*A` where `type A [N]T`) refuses `unsupported` instead of returning `N`
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: arrays/audit-1208-len-nil-defined-array-pointer
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `type A [3]int; func f() *A { return nil }; return len(f()) + cap(f())` — real Go returns `6`; GoLean refuses `status: unsupported` (`"len for non-array/slice/map value GoLean.GoValue.nil"`).
 
@@ -12770,8 +12782,9 @@ WHERE: `GoLean/GoCore/Machine.lean:626-643` (`.lengthOf`) and `:663-676` (`.capa
 ## BUG-447 — `(*A)(s)` (slice-to-pointer-to-defined-array) with `len(s) < N` refuses `unsupported` instead of panicking
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: conversions/audit-1208-slice-to-defined-array-pointer-short
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `type A [4]int; s := []int{1, 2}; _ = (*A)(s)` inside `defer`/`recover` — real Go panics with `runtime error: cannot convert slice with length 2 to array or pointer to array with length 4` (recoverable); GoLean refuses `status: unsupported` (`"conversion to GoLean.GoCore.Ty.pointer (GoLean.GoCore.Ty.defined ...)"`).
 
@@ -12780,8 +12793,9 @@ WHERE: `GoLean/GoCore/Ops.lean:3750-3755` (`convertValueToTy`) matches `.ok (.pl
 ## BUG-449 — `append(s, nil...)` goes `stuck` at runtime (`expected slice value, got GoValue.nil`)
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: slices/audit-1208-append-nil-spread
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `s := []int{1, 2}; s = append(s, nil...); return len(s)` — real Go returns `2`; GoLean hits `status: stuck` (`"expected slice value, got GoLean.GoValue.nil"`).
 
@@ -12790,8 +12804,8 @@ WHERE: `tools/nativefrontend/emit.go:11820-11829, 11864-11871` (`emitAppend`) an
 ## BUG-450 — `unseqBinaryMayFail` misses panicking `==`/`!=` on structs containing `any` fields (`Box{V any}`), under-approximating panic-vs-panic sweeps
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: none (no differential row can pin it: gc realizes one of the two spec-permitted panics (the comparison's), the machine answers the same one, and a row would pass — the defect is the missing member, visible only to `coverage-observations` (`observations=1`, no `unseq` node in the wire); replayed 2026-12-11)
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations`, not yet rowed in `baselines/native-full.tsv`.
 
 WHAT: `type Box struct{ V any }; (b1 == b2) == (t[k] == 0)` with uncomparable slices in `b1`/`b2` and out-of-range `k` — `unseq` does not fire (`unseq count = 0`), so `coverage-observations` reports only 1 panic (`comparing uncomparable type []int`) and misses the second spec-permitted panic (`index out of range`).
 
@@ -12800,8 +12814,9 @@ WHERE: `tools/nativefrontend/unseq.go:857-870, 1367-1386` (`unseqExpr`, `unseqBi
 ## BUG-453 — `make(<-chan T, ...)` / `make(chan<- T, ...)` inside an admitted `unseq` sweep fails whole-wire decode
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: channels/audit-1208-unseq-make-directional
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `ch := make(<-chan int, g+f())` — real Go succeeds (`cap == 3`); GoLean fails whole-wire decode with `status: error` (`"allocation 'make3' ... yields Ty.chan .both ... but cell '$u3' is declared Ty.chan .recv ..."`).
 
@@ -12810,8 +12825,9 @@ WHERE: `tools/nativefrontend/unseq.go:396-399, 1076, 1102-1103` and `unseq_lower
 ## BUG-454 — assigning a private local `chan T` to a directional channel planned target (`[]chan<- T`) inside `unseq` fails whole-wire decode
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: channels/audit-1208-unseq-directional-target
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `ch := make(chan int, 1); a := make([]chan<- int, 2); a[g+f()] = ch` — real Go succeeds; GoLean fails whole-wire decode with `status: error` (`"source-local atom 'ch' ... is annotated Ty.chan .send ... disagrees with its declaration Ty.chan .both ..."`).
 
@@ -12820,8 +12836,9 @@ WHERE: `tools/nativefrontend/unseq_lower.go:188-208, 1793-1805` (`ensureCell` ov
 ## BUG-455 — `emitSelector` `MethodExpr` (`T.M`) omits type-parameter re-resolution, falsely refusing legal pointer-receiver generic method expressions
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: generics/audit-1208-method-expr-pointer-receiver
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `func callME[T Getter](x T) int { fn := T.Get; return fn(x) }` instantiated with `*S` (where `func (s *S) Get() int` has a pointer receiver) — real Go returns `42`; GoLean refuses with `"method expression (*main.S).Get over a value-receiver method (deref adapter not modeled)"`.
 
@@ -12830,8 +12847,9 @@ WHERE: `tools/nativefrontend/emit.go:8178-8269` (`MethodExpr` arm omits the `e.c
 ## BUG-462 — blank target paired with `&x` / `&g` in admitted `unseq` multi-assign omits `"type"` on `ref`/`globaladdr`, failing whole-wire decode
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: multi-assign/audit-1208-unseq-blank-addr
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `_, y = &x, a[0]+side()` — real Go returns `2`; GoLean fails whole-wire decode with `status: error` (`"expression node 'ref' at ... carries no 'type'"`).
 
@@ -12840,8 +12858,9 @@ WHERE: `tools/nativefrontend/unseq_lower.go:376-378` calls `e.emitAddressOf(id)`
 ## BUG-463 — `defer i.M(1 / z)` / `go i.M(1 / z)` on a `nil` interface panics with nil-pointer dereference before evaluating non-event arguments
 
 - Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Pinned-by: differential
+- Cases: defer/audit-1208-nil-interface-method-args
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `var i I; z := 0; defer i.M(1 / z)` — real Go evaluates arguments before checking the nil interface receiver and panics with `runtime error: integer divide by zero`; GoLean panics with `runtime error: invalid memory address or nil pointer dereference`.
 

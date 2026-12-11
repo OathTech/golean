@@ -1,0 +1,2 @@
+# id	subject	args	expected_status	expected_reason	features
+-	unseqDirectionalTarget	-	ok	-	channels,slices,indexing,assignment,evaluation_order,globals,calls

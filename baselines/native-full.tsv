@@ -1,5 +1,14 @@
 # GoLean native-frontend full-corpus differential baseline
-# cases: 7798 (7424 PASS / 374 FAIL)
+# cases: 7818 (7424 PASS / 394 FAIL)
+# re-pinned: 2026-12-11 [AGENT], lane records/pr4-audit-bugs-1211 (base 69437e4a, main's tip) — the external audit's entries ROWED ([USER]
+#   direction 2026-12-11: reproducers in the corpus before the entries land): 20 rows ADDED, all born FAIL, each on its entry's Cases line in
+#   docs/BUGS.md (BUG-433..463, the nineteen entries a differential row can pin); NOTHING ELSE MOVED: 7798 -> 7818 rows, PASS 7424 unchanged,
+#   FAIL 374 + 20 = 394, from the full run of CAPPED_MEM_MAX=64G scripts/ci --diff over 51a597c1 with this commit's changes in the tree
+#   (uncommitted at the run: the gate's «dirty tree» note; 1221 s; RESULT: PASS, every speedbump ok; negative 646/646). Ten rows added to
+#   scripts/machine-causes.tsv name the new refusals, so no cause key is unclassified. The rows (stage, cause): the 20 ids under
+#   */audit-1208-* at the end of this file — 7 differential (a wrong value or the wrong panic: BUG-434, 436 x2, 437, 438, 439, 463),
+#   11 lean-observation (stuck, unsupported or a whole-wire error on legal Go: BUG-435, 441, 442, 443, 445, 446, 447, 449, 453, 454, 462),
+#   1 frontend-export (BUG-455, FR-3/method-expr-deref), 1 confluent (BUG-433: a race member on a race-free program).
 # re-pinned: 2026-11-09 [AGENT], lane records/release-1109 (base 00afbc7c, main's tip) — BUG-432 ENTERED AND ROWED: the divergence ledger's
 #   L-016 shape (gc stores an EARLIER multi-assign target before a LATER right-hand operand's panic when that operand reads no memory, visible
 #   after `recover`; ruled gc's deviation 2026-09-02, relayed), found by the independent audit of the release record inside the proposed
@@ -13909,3 +13918,23 @@ PASS	assign-order/early-store-under-recover/global-target-global-divisor	-	-
 PASS	assign-order/early-store-under-recover/local-target-global-divisor	-	-
 PASS	assign-order/early-store-under-recover/global-read-in-operand	-	-
 PASS	assign-order/early-store-under-recover/two-statements-control	-	-
+FAIL	arrays/audit-1208-len-nil-defined-array-pointer	lean-observation	unsupported:len-nil-pointer-operand
+FAIL	channels/audit-1208-makechan-zero-size-huge	differential	-
+FAIL	channels/audit-1208-select-ok-into-any	lean-observation	stuck:interface-cell-unboxed-bool
+FAIL	channels/audit-1208-unseq-directional-target	lean-observation	error:decoder-unseq-local-atom-annotation
+FAIL	channels/audit-1208-unseq-make-directional	lean-observation	error:decoder-unseq-allocation-type
+FAIL	control-flow/audit-1208-goto-declares/chan-recv	differential	-
+FAIL	control-flow/audit-1208-goto-declares/unseq	differential	-
+FAIL	conversions/audit-1208-slice-to-defined-array-pointer-short	lean-observation	unsupported:convert-to-pointer-defined-arm
+FAIL	defer/audit-1208-nil-interface-method-args	differential	-
+FAIL	evalorder/audit-1208-unseq-box-addr	lean-observation	error:decoder-unseq-boxes-non-atom
+FAIL	evalorder/audit-1208-unseq-eq-any	lean-observation	stuck:int-eq-interface-operand
+FAIL	fmt/audit-1208-blank-fields-composite	lean-observation	stuck:mismatched-add-operands
+FAIL	fmt/audit-1208-formatter-tuple-boxing	differential	-
+FAIL	fmt/audit-1208-fprint-named-string-stringer	differential	-
+FAIL	fmt/audit-1208-nil-stringer-explicit-panic	differential	-
+FAIL	generics/audit-1208-method-expr-pointer-receiver	frontend-export	FR-3/method-expr-deref
+FAIL	multi-assign/audit-1208-unseq-blank-addr	lean-observation	error:decoder-node-no-type
+FAIL	race/audit-1208-prespawn-buffered	confluent	-
+FAIL	slices/audit-1208-append-nil-spread	lean-observation	stuck:nil-slice-operand
+FAIL	slices/audit-1208-makeslice-zero-size-huge	lean-observation	unsupported:slice-cap-budget

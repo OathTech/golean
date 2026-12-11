@@ -1,0 +1,3 @@
+# id	subject	args	expected_status	expected_reason	features
+chan-recv	gotoDeclareChanRecv	-	ok	-	goto,labels,channels,short_decl
+unseq	gotoDeclareUnseq	-	ok	-	goto,labels,globals,calls,short_decl,evaluation_order
