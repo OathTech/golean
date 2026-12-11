@@ -406,6 +406,8 @@ WHAT: On a package whose `init()` deadlocks on `sync.Mutex` (`mu.Lock(); mu.Lock
 
 WHERE: `GoLean/ChoiceTrace.lean:821-827` (`initLoop`) and `GoLean/CLI.lean:2449-2460` (`initDFS`) match `.blockedSend`, `.blockedRecv`, `.blockedSelect`, omitting `.blockedSync`.
 
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt, by reading only): a THIRD site has the same three blocked arms without `.blockedSync` — `enumInitRun`, `GoLean/CLI.lean` 1917-1923. The hunt's fuel sweep over a `sync.Once` init deadlock did not reach the boundary, so no run shows it.
+
 ## BUG-452 — `coverage-observations --engine dedup` emits duplicate observation lines on `+NaN` vs `-NaN` (`observations=2`, `certified=checkCert`)
 
 - Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
@@ -482,3 +484,113 @@ WHERE: `GoLean/CLI.lean:317-324` (`parseJsonInt`, `parseJsonNat`).
 WHAT: When `mainOutcome? = none` and `runnableIdxs` is empty, `poolDFS` and `EnumDedup.nodeObs` unconditionally throw `"deadlock"` instead of calling `deadlockStop` (unlike `enumPoolRun` at `CLI.lean:1894` and `ChoiceTrace.poolLoop` at `ChoiceTrace.lean:789`), masking a malformed parked goroutine's named refusal.
 
 WHERE: `GoLean/CLI.lean:2321-2322` (`poolDFS`) and `GoLean/EnumDedup.lean:202-203` (`nodeObs`). Both sites still stop with an error naming a deadlock, so the effect is a misnamed cause, never a member reported in place of the refusal (code reading only, 2026-12-11).
+
+## BUG-473 — the decoder's plain STATEMENT arms for `make-slice`, `make-chan`, `slice-lit` and `map-lit` lack the constant checks their `unseq` allocation twins have: a negative or over-`int` constant size, constant len > cap, an out-of-range or duplicated slice-literal index and a duplicate constant map key all decode; sizes above 2^64 WRAP and run `ok`
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: a wire lowered fresh by the frontend, one node mutated in the JSON, driven through `golean native-json-run`; the control when fixed is a `scripts/check-wire-boundary` mutant that must refuse by name)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: forged on the statement forms: `make-slice` with len 2^64+3 and cap 2^64+5 runs `ok`; `make-chan` with cap 2^64+1 runs `ok` (cap 1); `slice-lit` `length` 2^64+5 runs `ok`; a duplicated `slice-lit` index runs `ok` (the second store wins); a duplicate constant `map-lit` key runs `ok`; `make-slice` len -1 or len 9 > cap 5, `make-chan` cap -1 and a `slice-lit` index of -1 or 5 reach the RUN and panic there instead of refusing at decode. A `slice-lit` `length` of 10^6 with no elements did not answer within the script's timeout. BUG-459's shape (no bound on a decoded length).
+
+WHERE: `GoLean/NativeToIR.lean`: the statement arms ~2296 (`make-slice`), ~2328 (`make-chan`), ~2529 (`slice-lit`), ~2549 (`map-lit`) against the `allocate` arms ~3201-3292, which refuse each of these.
+
+## BUG-474 — the decoder does not range- or grammar-check integer and float LITERALS: `300` at `uint8` runs and answers 44 (`-1` gives 255, 10^26 gives 255), `2_00` and `0200` are accepted as 200, a float denominator `2_0` is accepted and a float numerator of 10^7 digits' magnitude yields +Inf
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: a wire lowered fresh by the frontend, one node mutated in the JSON, driven through `golean native-json-run`; the control when fixed is a `scripts/check-wire-boundary` mutant that must refuse by name)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: forged on an `int` expression node typed `uint8`: value `"300"` → `ok` 44; `"-1"` → 255; `"99999999999999999999999999"` → 255; `"2_00"` and `"0200"` → 200 (`+200`, a leading or trailing blank, `0x10` and a non-ASCII digit refuse by name). On a `float` node: `den` `"2_0"` accepted; an over-range numerator gives the bits of +Inf, which no Go constant has. BUG-119's shape (a literal wrapped silently at its kind) on the wire side.
+
+WHERE: `GoLean/NativeToIR.lean` ~898 (the `"int"` arm) and ~913 (`"float"`): `String.toInt?` / `toNat?` accept underscores and leading zeros, and no arm compares the value with its kind's range.
+
+## BUG-475 — a quarantined-stub `arity` has NO BUDGET: a forged `{"name":"Stub","unsupported":"x","arity":100000}` appended to `funcs` costs about 20 s at decode on a function that is never called (10^4: 0.23 s — quadratic)
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: a wire lowered fresh by the frontend, one node mutated in the JSON, driven through `golean native-json-run`; the control when fixed is a `scripts/check-wire-boundary` mutant that must refuse by name)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: measured by this lane's replay: arity 10 000 → 0.23 s, 100 000 → 19.8 s, the run then answering `ok` for an unrelated function. BUG-459's class (an unbounded decoded count).
+
+WHERE: `GoLean/NativeToIR.lean` ~3666 (`decodeFunc`, the stub arm).
+
+## BUG-476 — a BARE `return` in a function with UNNAMED results decodes and runs `ok` with zero values — a forged `Inc` whose return carries `results: []` answers 0 — where Go rejects the program and the decoder could refuse (every result is `$res`-spelled)
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: a wire lowered fresh by the frontend, one node mutated in the JSON, driven through `golean native-json-run`; the control when fixed is a `scripts/check-wire-boundary` mutant that must refuse by name)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: the frontend's wire for `func Inc() int { x := 10; x++; return x }` with the `return` node's `results` emptied: `status: ok`, value 0. BUG-457's neighbour.
+
+WHERE: `GoLean/NativeToIR.lean` ~2799 (`decodeReturn`).
+
+## BUG-477 — `decodeMethod` accepts the UNION of its three shapes' keys: with `interface: true` or `unsupported` present a `body` is silently ignored, where `decodeFunc` refuses the same combination by name («unknown key 'body'»)
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: a wire lowered fresh by the frontend, one node mutated in the JSON, driven through `golean native-json-run`; the control when fixed is a `scripts/check-wire-boundary` mutant that must refuse by name)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: a method record given `interface: true` beside its `body`: decodes (the run then stops on `$interface-method-unreachable`); given `unsupported` beside its `body`: decodes, the body ignored. The same mutation on a function refuses at decode. The func-versus-method asymmetry BUG-457 came from.
+
+WHERE: `GoLean/NativeToIR.lean` ~3728 (`decodeMethod`).
+
+## BUG-478 — smaller silent accepts in the decoder: `optString` reads a NON-STRING as absent (a `range` node with `"keyVar": 7, "valVar": {…}` runs `ok`); `assign.define` may be any JSON; a `methodSets` record for a nonexistent type decodes; `fileOrder: 42` and an object-valued `package` decode; a JSON number in EXPONENT form passes the strict parser where a natural is expected (`"len": 2e0`)
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: a wire lowered fresh by the frontend, one node mutated in the JSON, driven through `golean native-json-run`; the control when fixed is a `scripts/check-wire-boundary` mutant that must refuse by name)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: each replayed by this lane and answering `ok`. Read by the hunt and not run: `sync-op` ignores `target` on the non-try ops, and `panic` ignores `wrap` when `runtimeError` is true. A struct TypeDef with duplicate field names decodes too (a later literal then goes `stuck`).
+
+WHERE: `GoLean/NativeToIR.lean` ~1209 (`optString`) and the arms named; the strict parser's number grammar in `GoLean/StrictJsonParse.lean`.
+
+## BUG-479 — the DEDUP ENGINE prints DUPLICATE observation lines for two distinct types with one printed name: two function-local `type T int` in different functions, each boxed into `any`, give `observations=2 … certified=checkCert` with two identical lines, where the DFS engine reports `observations=1` — BUG-452's sibling (dedup on the raw observation, canonicalisation only at print)
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: `coverage-observations --engine dedup` against the DFS on the same wire (`--max-width 64 --max-sites 64`); the control when fixed is an engine-parity check — the two engines' sorted printed sets equal, lines distinct)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: `func helperA() any { type T int; return T(1) }`, the same as `helperB`, and a subject receiving one of the two from two goroutines over a buffered `chan any`: dedup prints `{"dynamic":"T",…}` twice, the DFS once. Replayed by this lane.
+
+WHERE: `GoLean/CLI.lean` 2609-2629 (the dedup readout maps `TypeId.unqualified` / `dynamicName` at print) against `GoLean/EnumDedup.lean` `recordMember`'s raw `Obs` comparison.
+
+## BUG-480 — CLI flag handling: `--choices` DROPS empty elements (`"1,,0,"` runs as the tape `[1,0]`, so positions shift), and a REPEATED `--input` / `--function` / `--fuel` / `--work-cap` / `--expect-status` silently takes the last (`--fuel 100000 --fuel 1` runs with fuel 1; `--expect-status ok --expect-status panic` becomes `[panic]`), where a repeated `--seed` or `--left` is refused
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: the real CLI with the flags named; the controls when fixed belong in `scripts/check-wire-boundary`'s CLI section)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: `native-json-run --choices "1,,0,"` reports the stream `[1,0]`; `--fuel 100000 --fuel 1` answers `fuel-out` (both replayed by this lane). The other repeated flags are the hunt's runs.
+
+WHERE: `GoLean/CLI.lean` 347-349 (the `--choices` split) and the flag folds.
+
+## BUG-481 — `choice-trace` parses its numeric flags and manifest arguments with a THIRD grammar (`String.toNat?` / `toInt?`): `--fuel 1_000` is accepted there and refused by `native-json-run` with «offset 1: expected end of input», a text naming no flag, while `1e2` goes the other way (BUG-460)
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: the same numeric spelling across every numeric flag of every subcommand; the control when fixed is one flag-grammar table with identical verdicts required)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: `choice-trace --fuel 1_000` runs; `native-json-run --fuel 1_000` exits with the text above (replayed by this lane). The hunt reports the same split for `--arg-int`, `--skip`, `--take` and the manifest's args.
+
+WHERE: `GoLean/ChoiceTrace.lean` 1172, 1277-1308, against `GoLean/CLI.lean` 317-324 (`parseJsonInt`).
+
+## BUG-482 — an `ok` observation the comparator cannot read back: a subject returning `chan int`, `[1]chan int`, `any(chan)` or `sync.Mutex` prints status `ok` with tags `chan` / `syncData` and exit 0, and `observation-eq` answers «unknown Go observation value tag» on it — BUG-456's shape; code comments call this a deliberate visible red, where a func value is refused at the seam instead, so the owner's ruling is wanted before a fix
+
+- Status: open (2026-12-11; entered by [AGENT] lane `records/audit-siblings-1211` from the sibling hunt over the external audit's entries, category «apparatus»)
+- Pinned-by: none (apparatus: `native-json-run` on a subject returning each type, its output fed to `observation-eq` against itself; the control when fixed is a round-trip check over one result per `GoValue` constructor)
+- Discovered: 2026-12-11, the sibling hunt (PR #4's BUG-457..461 and BUG-169 as seeds); the forged-wire cases were replayed by this lane on main `69437e4a` from the hunt's scripts unless a sentence says otherwise.
+- Neighbourhood: none — an apparatus defect outside the campaign's sweep.
+
+WHAT: `func RetChan() chan int { return make(chan int) }` → `{"status":"ok","values":[{"base":{…},"tag":"chan"}]}`, and `observation-eq` exits 2 on it (replayed by this lane for the channel form; the others are the hunt's runs).
+
+WHERE: the observation readout in `GoLean/CLI.lean` against `decodeGoValueObservation` (~910-940).
