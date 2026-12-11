@@ -12747,7 +12747,7 @@ WHAT: `var a any = 1; sink(g == a, bump())` — real Go returns `false`; GoLean 
 
 WHERE: `tools/nativefrontend/unseq.go:853-861` checks only `v.X` (not `v.Y`) for `*types.Interface`, and `tools/nativefrontend/unseq_lower.go:345-365` emits `binary ==` with concrete `operandType` and unboxed `v.X`.
 
-## BUG-444 — `println(s, bump())` with a named struct read from a package-level variable or through a pointer dereference admitted into `unseq`, accepting illegal Go and hitting `stuck`
+## BUG-444 — `println` of a named struct in a statement admitted into `unseq` (`println(gs, bump())` with a package-level `gs`; `println(mkT(), g, bump())`), accepting illegal Go and hitting `stuck`
 
 - Status: open
 - Pinned-by: none (a compile-NEGATIVE row pins it, which a `- Cases:` line cannot list (check-bugs reads the differential baseline): `builtins/audit-1208-print-global-struct-beside-call`, red at `frontend-accepts` in `baselines/negative-full.tsv` since 2026-12-11)
@@ -12755,7 +12755,7 @@ WHERE: `tools/nativefrontend/unseq.go:853-861` checks only `v.X` (not `v.Y`) for
 
 WHAT: `type S struct{ X int }; var s S` at package level, then `println(s, bump())` (also `println(*p, bump())`, and the same statement under `defer` or in a func literal) — real Go refuses to compile (`illegal types for operand: print`); GoLean exports a wire and hits `status: stuck` (`"print of an operand gc's print does not accept: GoLean.GoValue.struct ..."`).
 
-WHERE: `tools/nativefrontend/unseq.go:2127-2144` (`unseqClassify` `*ast.ExprStmt` `print`/`println`) admits any `unseqTypeOK` non-interface operand, bypassing `emitPrintStmt`'s BUG-430 compile-time rejection. A struct operand that is a local variable, a call result, an element or a conversion is refused at export with gc's own text (BUG-430's rejection); only the package-level and dereference operands reach the sweep (re-checked 2026-12-11 on main `69437e4a`, [AGENT] lane `records/pr4-audit-bugs-1211`).
+WHERE: `tools/nativefrontend/unseq.go:2127-2144` (`unseqClassify` `*ast.ExprStmt` `print`/`println`) admits any `unseqTypeOK` non-interface operand, bypassing `emitPrintStmt`'s BUG-430 compile-time rejection. The operand kind does not decide it; the statement's admission does (re-checked 2026-12-11 on main `69437e4a`, [AGENT] lane `records/pr4-audit-bugs-1211`): in the two-operand form `println(s, bump())` a struct that is a local variable, a call result, an element or a conversion keeps the statement on the legacy path, where it is refused at export with gc's own text (BUG-430's rejection), while a package-level variable or a dereference is admitted; with one more operand the statement is admitted whatever the struct operand is — `println(mkT(), g, bump())` exports and stops `stuck`, and the sibling hunt of the same day reports the same for an address-taken local, an element, a field through a pointer, a map element, a receive, an assertion and a literal (probes not re-run by this lane beyond the call-result form).
 
 ## BUG-445 — boxing `&x` into `any` inside an admitted `unseq` sweep exports a wire that `NativeToIR.lean` rejects (`boxes a non-atom`)
 
