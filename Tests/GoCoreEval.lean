@@ -1070,6 +1070,122 @@ private def raceProgram : GoCore.Program := {
     raceHbWorkerFunction, raceHbGreenMainFunction]
 }
 
+/-! ### BUG-433: channel traffic BEFORE the first `go` statement
+
+A buffered channel of capacity ≥ 2 that the single-goroutine phase leaves non-empty: the
+detector's send/receive counters must stand where the buffer's ring stands
+(`RaceState.seedChans`). Three shapes, each enumerated over all schedules below: the race-free
+program of the bug's corpus row (one answer, no `race` member), the racy program of its entry
+(no member where the child's write is read unflagged), and the race-free program entered
+through `$pkginit` (the send made with no detector state at all). -/
+
+-- Two receives, THEN the read of `*p`, then the close: the second receive takes main's second
+-- send, which follows main's write.
+private def bug433FreeWorkerFunction : GoCore.Func := {
+  id := ⟨"bug433FreeWorker_F"⟩,
+  args := #[{ id := vid "p", typ := .pointer .int },
+            { id := vid "ch", typ := .chan .both .int },
+            { id := vid "done", typ := .chan .both .int }],
+  results := #[],
+  body := .block
+    #[{ id := vid "t", typ := .int }]
+    #[
+      .chanRecv #[] (.var (vid "ch")) .int,
+      .chanRecv #[] (.var (vid "ch")) .int,
+      .assign (.var (vid "t")) (.deref (.var (vid "p")) .int),
+      .closeChan (.var (vid "done"))
+    ]
+}
+
+private def bug433FreeMainFunction : GoCore.Func := {
+  id := ⟨"bug433FreeMain_F"⟩,
+  args := #[],
+  results := #[coreParam "z"],
+  body := .block
+    #[{ id := vid "x", typ := .int },
+      { id := vid "chv", typ := .chan .both .int },
+      { id := vid "donev", typ := .chan .both .int }]
+    #[
+      .makeChan (.var (vid "chv")) .int (some (.intLit 2)),
+      .chanSend (.var (vid "chv")) (.intLit 1) .int,
+      .makeChan (.var (vid "donev")) .int none,
+      .goStmt (.funcVal ⟨"bug433FreeWorker_F"⟩ #[])
+        #[.ref (vid "x"), .var (vid "chv"), .var (vid "donev")],
+      .assign (.var (vid "x")) (.intLit 1),
+      .chanSend (.var (vid "chv")) (.intLit 2) .int,
+      .chanRecv #[] (.var (vid "donev")) .int,
+      .assign (.var (vid "z")) (.var (vid "x"))
+    ]
+}
+
+-- The child writes `*p` and sends; main's receive takes the element MAIN sent before the spawn,
+-- so nothing orders the child's write before main's read.
+private def bug433RacyWorkerFunction : GoCore.Func := {
+  id := ⟨"bug433RacyWorker_F"⟩,
+  args := #[{ id := vid "p", typ := .pointer .int },
+            { id := vid "ch", typ := .chan .both .int }],
+  results := #[],
+  body := .seqn #[
+    .assign (.addr (.var (vid "p"))) (.intLit 1),
+    .chanSend (.var (vid "ch")) (.intLit 2) .int
+  ]
+}
+
+private def bug433RacyMainFunction : GoCore.Func := {
+  id := ⟨"bug433RacyMain_F"⟩,
+  args := #[],
+  results := #[coreParam "z"],
+  body := .block
+    #[{ id := vid "x", typ := .int },
+      { id := vid "chv", typ := .chan .both .int }]
+    #[
+      .makeChan (.var (vid "chv")) .int (some (.intLit 2)),
+      .chanSend (.var (vid "chv")) (.intLit 1) .int,
+      .goStmt (.funcVal ⟨"bug433RacyWorker_F"⟩ #[]) #[.ref (vid "x"), .var (vid "chv")],
+      .chanRecv #[] (.var (vid "chv")) .int,
+      .assign (.var (vid "z")) (.var (vid "x"))
+    ]
+}
+
+private def bug433Program : GoCore.Program := {
+  funcs := #[bug433FreeWorkerFunction, bug433FreeMainFunction,
+    bug433RacyWorkerFunction, bug433RacyMainFunction]
+}
+
+-- The same race-free shape with the channel (global 0) and `x` (global 1) at package level and
+-- the first send made by `$pkginit`.
+private def bug433InitFunction : GoCore.Func := {
+  id := GoCore.pkgInitFuncId,
+  args := #[],
+  results := #[],
+  body := .seqn #[
+    .makeChan (.addr (.global 0)) .int (some (.intLit 2)),
+    .chanSend (.deref (.global 0) (.chan .both .int)) (.intLit 1) .int
+  ]
+}
+
+private def bug433InitMainFunction : GoCore.Func := {
+  id := ⟨"bug433InitMain_F"⟩,
+  args := #[],
+  results := #[coreParam "z"],
+  body := .block
+    #[{ id := vid "donev", typ := .chan .both .int }]
+    #[
+      .makeChan (.var (vid "donev")) .int none,
+      .goStmt (.funcVal ⟨"bug433FreeWorker_F"⟩ #[])
+        #[.global 1, .deref (.global 0) (.chan .both .int), .var (vid "donev")],
+      .assign (.addr (.global 1)) (.intLit 1),
+      .chanSend (.deref (.global 0) (.chan .both .int)) (.intLit 2) .int,
+      .chanRecv #[] (.var (vid "donev")) .int,
+      .assign (.var (vid "z")) (.deref (.global 1) .int)
+    ]
+}
+
+private def bug433InitProgram : GoCore.Program := {
+  funcs := #[bug433FreeWorkerFunction, bug433InitMainFunction, bug433InitFunction],
+  globals := #[{ name := "ch", typ := .chan .both .int }, { name := "x", typ := .int }]
+}
+
 private def wakeMultiProgram : GoCore.Program := {
   funcs := #[wakeMultiWorkerFunction, wakeMultiMainFunction]
 }
@@ -4410,6 +4526,48 @@ private def bug078BudgetTests : IO Bool := do
     (decodeMsg mixedWire).isOk)
   pure passed
 
+/-- The pool enumerator's pins and, with them, BUG-433's (channel traffic before the first `go`
+statement), out of `main` to keep its compilation within the heartbeat budget (the first six
+moved here unchanged when BUG-433's were added, 2026-12-11). -/
+private def poolEnumeratorPins : IO Bool := do
+  let mut passed := true
+  -- Slice 4: the POOL engine's pins (stepwise explorer + consumption
+  -- accountant), per pool consumption-site class.
+  passed := passed && (← expectEnumMembers "GoCore pool enumerator: fork/join rendezvous is confluent (singleton over all schedules)"
+    (enumerate poolProgram "poolSpawnMain_F" (some ["ok"])) 1)
+  passed := passed && (← expectPoolDriverAgreement "GoCore pool enumerator agrees with the pool driver (fork/join; L1 + pairing)"
+    poolProgram "poolSpawnMain_F" (some ["ok"]) [[], [1], [1, 1, 1], [9, 8, 7, 6]])
+  passed := passed && (← expectEnumMembers "GoCore pool enumerator: waiter-extended select-with-default set is {7, 99} (the S2 audit envelope)"
+    (enumerate prioProgram "prioSelectDefaultRecvMain_F" (some ["ok"])) 2)
+  passed := passed && (← expectPoolDriverAgreement "GoCore pool enumerator agrees with the pool driver (waiter-extended select-with-default; L1 + L4)"
+    prioProgram "prioSelectDefaultRecvMain_F" (some ["ok"]) [[], [1], [1, 1], [9, 8, 7, 6]])
+  passed := passed && (← expectEnumMembers "GoCore pool enumerator: every enumerated path of write/write refuses (lane d, full strength)"
+    (enumerate raceProgram "raceWriteWriteMain_F" (some ["race"])) 1)
+  passed := passed && (← expectEnumMembers "GoCore pool enumerator: exit-no-sync has BOTH leaves (value + race — why the class is eval-pinned, not a corpus race case)"
+    (enumerate raceProgram "raceExitNoSyncMain_F" none) 2)
+  -- BUG-433: channel traffic before the first `go` statement (the programs' section says what
+  -- each shape pins). Before the fix the first and third held a `race` member and the second a
+  -- third member, `ok 1` — the child's write read by main with no refusal.
+  passed := passed && (← expectEnumMembers "BUG-433: a send on a capacity-2 channel before the first go keeps the race-free program at ONE answer on every schedule (no false race)"
+    (enumerate bug433Program "bug433FreeMain_F" (some ["ok"])) 1)
+  passed := passed && (← expectEnumMembers "BUG-433: the racy twin's set is {race, ok 0} — no member reads the child's write unflagged (no missed race)"
+    (enumerate bug433Program "bug433RacyMain_F" none) 2)
+  passed := passed && (← expectEnumMembers "BUG-433: the same send made by $pkginit, which runs with no detector state — ONE answer on every schedule"
+    (enumerate bug433InitProgram "bug433InitMain_F" (some ["ok"])) 1)
+  -- The seeding itself: only a buffer of capacity ≥ 2 holding 0 < n < capacity elements is
+  -- seeded, with the send counter at n; every other cell leaves the state untouched.
+  passed := passed && (← expectTrue "BUG-433 seedChans: capacity 3 holding 2 is seeded at sendCount 2 over three empty slot clocks, keyed by the cell's address; empty, full, capacity-1, unbuffered and non-channel cells are not"
+    (let s : GoCore.Store := { heap := #[
+        .value .int (.int 0),
+        .chanPayload #[.int 7, .int 8] 3 false,
+        .chanPayload #[] 2 false,
+        .chanPayload #[.int 1, .int 2] 2 false,
+        .chanPayload #[.int 1] 1 false,
+        .chanPayload #[] 0 true] }
+     let r := (({} : GoCore.Machine.RaceState).seedChans s)
+     r == { chans := [(.base ⟨1⟩, { slots := #[#[], #[], #[]], sendCount := 2 })] }))
+  pure passed
+
 /-- `native-json-run`'s choice report pins (F1 of the 2026-10-13 fail-closed pass), out of `main`
 to keep its compilation within the heartbeat budget. -/
 private def choiceReportPins : IO Bool := do
@@ -4867,20 +5025,7 @@ def main : IO UInt32 := do
   passed := passed && (← expectDriverAgreement "GoCore enumerator agrees with the whole-program driver ($pkginit panic)"
     enumInitPanicProgram "enum_init_read_F" (some ["panic"]) [[], [3], [7, 1]])
   passed := passed && (← choiceReportPins)
-  -- Slice 4: the POOL engine's pins (stepwise explorer + consumption
-  -- accountant), per pool consumption-site class.
-  passed := passed && (← expectEnumMembers "GoCore pool enumerator: fork/join rendezvous is confluent (singleton over all schedules)"
-    (enumerate poolProgram "poolSpawnMain_F" (some ["ok"])) 1)
-  passed := passed && (← expectPoolDriverAgreement "GoCore pool enumerator agrees with the pool driver (fork/join; L1 + pairing)"
-    poolProgram "poolSpawnMain_F" (some ["ok"]) [[], [1], [1, 1, 1], [9, 8, 7, 6]])
-  passed := passed && (← expectEnumMembers "GoCore pool enumerator: waiter-extended select-with-default set is {7, 99} (the S2 audit envelope)"
-    (enumerate prioProgram "prioSelectDefaultRecvMain_F" (some ["ok"])) 2)
-  passed := passed && (← expectPoolDriverAgreement "GoCore pool enumerator agrees with the pool driver (waiter-extended select-with-default; L1 + L4)"
-    prioProgram "prioSelectDefaultRecvMain_F" (some ["ok"]) [[], [1], [1, 1], [9, 8, 7, 6]])
-  passed := passed && (← expectEnumMembers "GoCore pool enumerator: every enumerated path of write/write refuses (lane d, full strength)"
-    (enumerate raceProgram "raceWriteWriteMain_F" (some ["race"])) 1)
-  passed := passed && (← expectEnumMembers "GoCore pool enumerator: exit-no-sync has BOTH leaves (value + race — why the class is eval-pinned, not a corpus race case)"
-    (enumerate raceProgram "raceExitNoSyncMain_F" none) 2)
+  passed := passed && (← poolEnumeratorPins)
   -- The wake-path head-commit discriminator (L2 envelope: NO
   -- re-randomization on the blocked path): under the pinned stream the
   -- select parks, BOTH channels close, and the wake commits the FIRST

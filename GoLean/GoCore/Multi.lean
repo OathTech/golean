@@ -1902,7 +1902,9 @@ conflicting accesses execute, deterministically given the stream) or a
 clock movement (`RaceState.hbAction`), in the label's order, under
 `ev.who` unless the event is `attributed` to another goroutine (the
 spawned child's entry read, the pairing partner's slot transit). The fold
-reads NOTHING else: no pre-step store, no pre-step pool, no
+reads NOTHING else (one exception since BUG-433, stated at `raceUpdate`: the
+first `go` statement's step seeds the channel counters from the store it
+leaves): no pre-step store, no pre-step pool, no
 re-derivation of what the step did from its configuration — the account
 that used to live here as the REGISTRY ARMS (`raceChanEntryReads`,
 `racePairEvent`, `raceWakeEvent`, `raceCommitClauseEvent`,
@@ -1930,9 +1932,24 @@ zero detector overhead. -/
 
 /-- **THE ONE FOLD** (C1 S2c, charter §7 D9 — section docstring above): the
 detector consumes a pool step's LABEL and nothing else. Inert while the pool
-holds ≤ 1 goroutine. -/
+holds ≤ 1 goroutine.
+
+THE ONE EXCEPTION to «the label and nothing else» (BUG-433): the step of the
+FIRST `go` statement — the one whose spawned goroutine takes pool index 1;
+indices are never reused, so it happens once per run — also reads the store the
+step leaves, to seed the buffered channels' send/receive counters from the
+elements the single-goroutine phase (`$pkginit`, and `main` before this
+statement) left in their buffers (`RaceState.seedChans`, Race.lean, which
+carries the argument). The spawn step itself performs no channel operation
+(`spawnStep` enters the child's frame only), so the store it leaves holds
+exactly those buffers. -/
 def raceUpdate (ev : StepEvent) (m' : MultiConfig) (r : RaceState) : Except Stop RaceState :=
-  if m'.threads.size ≤ 1 then return r else r.events ev.who ev.trace
+  if m'.threads.size ≤ 1 then return r
+  else
+    let r₀ := match ev.action with
+      | .spawned 1 => r.seedChans m'.shared
+      | _ => r
+    r₀.events ev.who ev.trace
 
 
 /-- The first unrecovered-panic abort among the goroutines (the

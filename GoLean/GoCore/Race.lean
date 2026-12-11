@@ -318,7 +318,10 @@ its own key constructor) — and the channel clocks. Empty until the pool
 holds a second goroutine — a single goroutine cannot race with itself
 (every access is sequenced), so the detector is inert on sequential
 runs BY CONSTRUCTION (the conservation theorem's hinge, and the
-whole-corpus zero-overhead guarantee). -/
+whole-corpus zero-overhead guarantee). The one thing that phase leaves
+behind which later verdicts depend on — where each buffered channel's
+ring stands — is seeded from the store at the first `go` statement
+(`RaceState.seedChans`, BUG-433). -/
 structure RaceState where
   clocks : Array VClock := #[]
   shadow : List (ShadowKey × ShadowCell) := []
@@ -367,6 +370,51 @@ def RaceState.slotOp (r : RaceState) (t : Nat) (loc : Loc) (cap : Nat)
     sendCount := if isSend then cc.sendCount + 1 else cc.sendCount
     recvCount := if isSend then cc.recvCount else cc.recvCount + 1 }
   (r.setVC t (joined.bump t)).setChan loc cc'
+
+/-- **Seed one channel's counters from its buffer at the first `go` statement** (BUG-433).
+For a channel cell at heap address `addr` whose buffer of capacity `C ≥ 2` holds `n` elements
+with `n % C ≠ 0`, record `sendCount := n % C`, `recvCount := 0` over empty slot clocks; every
+other cell leaves the state as it is. `seedChans` says when this runs and why it is exact. -/
+def RaceState.seedChan (r : RaceState) (addr : Nat) : HeapCell → RaceState
+  | .chanPayload buf capacity _ =>
+      if 2 ≤ capacity && buf.size % capacity != 0 then
+        r.setChan (.base ⟨addr⟩)
+          { slots := Array.replicate capacity #[], sendCount := buf.size % capacity }
+      else r
+  | _ => r
+
+/-- **The channel counters the single-goroutine phase left behind** (BUG-433): seed every
+channel of the store `s` (`seedChan`, in address order — a function of the store alone, so two
+runs that reach the same store seed the same list). `raceUpdate` (Multi.lean) applies it ONCE,
+at the pool step of the first `go` statement, to the store that step leaves.
+
+WHY. The detector is inert while one goroutine exists (`raceUpdate`), and `$pkginit` runs on
+the sequential driver with no detector state at all, so the sends and receives performed before
+the first `go` moved no counter. gc's hooks index the slot clocks by the buffer's own ring
+positions (`racenotify(c, c.sendx, …)` / `racenotify(c, c.recvx, …)`, `runtime/chan.go`), which
+those operations DID advance: after `k` sends and `j` receives the next send takes slot
+`k % C` and the next receive slot `j % C`. With both counters still 0 the later operations were
+paired through the wrong slots whenever `k % C ≠ j % C` — a send that go_mem orders before a
+receive was not (a false `race`), and a receive acquired from a send it does not correspond to
+(a missed race).
+
+WHY THIS IS EXACT, for a detector that had recorded the whole single-goroutine phase:
+* every clock it would hold at the first `go` (slot clocks, `closeVC`, sync and atomic clocks)
+  and every shadow epoch is goroutine 0's own component at some earlier point, and every
+  goroutine alive afterwards carries goroutine 0's component at the spawn or later (the child is
+  born with the parent's clock, `RaceState.spawn`). Such a clock adds nothing to any join and
+  such an access is never concurrent with anything: the empty clock and the absent shadow entry
+  stand for them. That is why init needs no detector state — everything it did happens before
+  everything `main` and every goroutine does;
+* what is NOT recoverable from clocks is where the ring stands. The buffer is a FIFO queue
+  (`HeapCell.chanPayload`), so the store gives `n = k - j`, not `k` and `j`. Seeding
+  `(sendCount, recvCount) := (n % C, 0)` is the true pair rotated by `j`: slot `i` here is slot
+  `(i + j) % C` there, and all `C` slot clocks are equivalent (bottom) at this moment, so the
+  renaming changes no later join.
+Capacity 0 and 1 have one slot, and `n % C = 0` is the unrotated start: nothing is seeded there,
+so the state is the pre-fix one on every program the old counters were right for. -/
+def RaceState.seedChans (r : RaceState) (s : Store) : RaceState :=
+  s.heap.zipIdx.foldl (fun r (cell, addr) => r.seedChan addr cell) r
 
 /-- Unbuffered rendezvous (gc's `racesync`): both goroutines join each
 other's clocks — both go_mem directions of the unbuffered rules — then
