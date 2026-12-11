@@ -2,7 +2,7 @@
 
 Produces and validates `raftsubject/`, the vendored etcd-io/raft subject tree.
 Lives here rather than in `scripts/` because `scripts/` is the gate surface and
-this is subject engineering (raft lane W2). Since 2026-12-03 `scripts/ci --diff` runs the twin's deterministic schedules through `runprobe.py` (`scripts/check-raft-twin`); nothing else here is called by the gate.
+this is subject engineering (raft lane W2). Since 2026-12-03 `scripts/ci --diff` runs the twin's deterministic schedules through `runprobe.py` (`scripts/check-raft-twin`); and at a release `scripts/check-raft-traces` runs `tracereplay.py` in full (`docs/release.md` §1.3); nothing else here is called by a gate.
 
 | tool | what it does | when to run |
 |---|---|---|

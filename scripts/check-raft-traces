@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# check-raft-traces — the RELEASE-GATE replay of upstream raft's interaction scripts
+# ([AGENT] lane evidence/raft-replay-1211, 2026-12-11; a release gate by the [USER]'s decision
+# of that day — 17 to 28 minutes measured, so not a per-merge step; scripts/check-raft-twin is the
+# per-merge one).
+#
+# Runs tools/raftsubject/tracereplay.py: the supported prefix of every datadriven script in
+# deps/raft/testdata, replayed through the tracked InteractionEnv mirror over the vendored
+# subject, under `go run` AND under the machine. PASS requires all three tiers complete:
+#   OK        every block whose upstream expectation is `ok` gives empty handler output;
+#   RENDERED  every supported block's rendered output equals upstream's RECORDED output byte
+#             for byte (the one oracle external to this repository);
+#   MACHINE   every replayed trace is byte-for-byte equal between `go run` and the machine;
+# AND the coverage floor below: a run that agrees on FEWER traces or blocks than the recorded
+# floor is a failure, not a smaller pass (the supported prefix must not shrink silently).
+#
+# The floor is what the run of 2026-12-11 at main 69437e4a measured (tools/raftsubject/README.md,
+# «Recorded runs»). Raising it is a one-line edit with the measuring run named; lowering it needs
+# a written reason.
+#
+# NOT covered, and not to be read as covered: the blocks behind the nine unsupported commands
+# (timeout-driven elections, compact, send-snapshot, transfer-leadership, forget-leader,
+# report-unreachable, async storage writes, read-only), 204 of 558 at the floor; and a bug in
+# the replay mirror that is the same on both legs is invisible to the MACHINE tier (it is
+# oracle-symmetric) — only the RENDERED tier can see one.
+#
+# Fail closed: no deps/raft checkout (scripts/setup-deps), a build failure, a refusal, a line
+# this script cannot parse, a tier below its own total or below the floor — all exit 1.
+set -uo pipefail
+export LC_ALL=C
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$ROOT"
+. "$ROOT/scripts/cap.sh"
+
+FLOOR_TRACES=28          # scripts parsed
+FLOOR_PREFIX_BLOCKS=354  # blocks in supported prefixes
+FLOOR_OK=206             # ok-tier blocks
+FLOOR_RENDERED=148       # rendered-tier blocks
+FLOOR_MACHINE=27         # traces replayed on the machine
+
+fail() { echo "check-raft-traces: FAIL — $*" >&2; exit 1; }
+
+command -v go >/dev/null 2>&1 || fail "no go on PATH (the oracle toolchain is required; fail closed)"
+command -v python3 >/dev/null 2>&1 || fail "no python3 on PATH (fail closed)"
+[ -d deps/raft/testdata ] || fail "no deps/raft/testdata (run scripts/setup-deps: the raft checkout at its pinned revision is required for this gate; fail closed)"
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/check-raft-traces.XXXXXX")" || fail "cannot create a scratch directory"
+trap 'rm -rf "$WORK"' EXIT
+
+cap lake build golean > /dev/null || fail "golean build failed (fail closed)"
+GO111MODULE=off go build -o "$WORK/nativefrontend" ./tools/nativefrontend \
+  || fail "native frontend build failed (fail closed)"
+
+start=$(date +%s)
+cap python3 tools/raftsubject/tracereplay.py --frontend "$WORK/nativefrontend" \
+    --golean "$ROOT/.lake/build/bin/golean" --record "$WORK/records.jsonl" > "$WORK/replay.log" 2>&1
+rc=$?
+secs=$(( $(date +%s) - start ))
+[ "$rc" -eq 0 ] || { tail -40 "$WORK/replay.log" >&2; fail "tracereplay.py exited $rc (output above)"; }
+
+num() { # num <sed-regex with one group> — the single number on the summary line it matches
+  local v; v="$(sed -n -E "s/$1/\\1/p" "$WORK/replay.log" | head -1)"
+  case "$v" in ''|*[!0-9]*) tail -40 "$WORK/replay.log" >&2; fail "cannot read a summary figure ($1) from tracereplay's output";; esac
+  printf '%s' "$v"
+}
+traces=$(num '^# tracereplay\.py v2 — ([0-9]+) traces, [0-9]+ blocks total$')
+blocks=$(num '^# tracereplay\.py v2 — [0-9]+ traces, ([0-9]+) blocks total$')
+prefix=$(num '^# supported-prefix blocks: ([0-9]+) .*$')
+ok_agr=$(num '^OK-TIER: +([0-9]+)\/[0-9]+ .*$');        ok_tot=$(num '^OK-TIER: +[0-9]+\/([0-9]+) .*$')
+re_agr=$(num '^RENDERED-TIER: +([0-9]+)\/[0-9]+ .*$');  re_tot=$(num '^RENDERED-TIER: +[0-9]+\/([0-9]+) .*$')
+ma_agr=$(num '^MACHINE: +([0-9]+)\/[0-9]+ .*$');        ma_tot=$(num '^MACHINE: +[0-9]+\/([0-9]+) .*$')
+
+summary="traces $traces, blocks $blocks, supported prefix $prefix; ok $ok_agr/$ok_tot, rendered $re_agr/$re_tot, machine $ma_agr/$ma_tot; $secs s"
+[ "$ok_agr" -eq "$ok_tot" ] || { grep -v AGREE "$WORK/replay.log" | tail -40 >&2; fail "OK tier incomplete — $summary"; }
+[ "$re_agr" -eq "$re_tot" ] || { grep -v AGREE "$WORK/replay.log" | tail -40 >&2; fail "RENDERED tier disagrees with upstream's recorded output — $summary"; }
+[ "$ma_agr" -eq "$ma_tot" ] || { grep -v AGREE "$WORK/replay.log" | tail -40 >&2; fail "MACHINE tier: go run and the machine DISAGREE on a trace — $summary"; }
+[ "$traces" -ge "$FLOOR_TRACES" ] && [ "$prefix" -ge "$FLOOR_PREFIX_BLOCKS" ] && [ "$ok_tot" -ge "$FLOOR_OK" ] \
+  && [ "$re_tot" -ge "$FLOOR_RENDERED" ] && [ "$ma_tot" -ge "$FLOOR_MACHINE" ] \
+  || fail "coverage BELOW the recorded floor (traces $FLOOR_TRACES, prefix blocks $FLOOR_PREFIX_BLOCKS, ok $FLOOR_OK, rendered $FLOOR_RENDERED, machine $FLOOR_MACHINE) — $summary"
+
+echo "check-raft-traces: PASS — $summary"

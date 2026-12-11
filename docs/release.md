@@ -19,6 +19,12 @@ the logic team (`docs/changelog/61958f2e-WINDOW.md`, tag `logic-offer/2026-10-03
    `baselines/untriaged-count`, `baselines/untriaged-ids`, `baselines/stdlib-pin.tsv`, `baselines/pins/`). The run's
    wall time, row counts (PASS / FAIL, differential and negative) and exit code are written into the release record
    (§3); its logs are not committed.
+   **And, since 2026-12-11 ([USER] decision of that day), the raft interaction-script replay green at the tag**:
+   `capped scripts/check-raft-traces` — upstream raft's datadriven scripts replayed over the vendored subject under
+   `go run` and under the machine, all three tiers complete and coverage at or above the script's recorded floor
+   (17 to 28 minutes measured, which is why it is a release gate and not a per-merge step; the per-merge raft check is
+   `scripts/check-raft-twin`, inside `scripts/ci --diff`). Its summary line goes into the release record (§3) beside
+   the merge gate's; what it does not cover is stated in the script's header and belongs in the stated limits (§1.5).
 4. **A changelog frozen from the previous release tag**: one file `docs/changelog/<prev-tag-commit>-RELEASE.md` (the
    first release starts from the offer commit `20d3946d` and FREEZES `docs/changelog/20d3946d-WINDOW.md` at the tag),
    rows in the existing convention — one row per landing train, newest first, each naming what a consumer of GoCore
@@ -74,7 +80,8 @@ push rule). Pushing the tag is a separate sign-off.
    record gained their summary (§1.5), limits (§6.K) and rows (§8a) and its §0 was filled from the gate and the
    kernel checks at the gated commit `0b71c82e` (steps 3 and 4, below). Step 5, the tag, is the [USER]'s.
 2. Run the audit ask on the branch (CLAUDE.md, merge protocol step 3); merge on sign-off.
-3. At the merged tip, on a clean tree: `capped scripts/ci --diff` (§1.3), then the claim-point kernel check in the
+3. At the merged tip, on a clean tree: `capped scripts/ci --diff` (§1.3), then `capped scripts/check-raft-traces`
+   (§1.3, since 2026-12-11; it needs the `deps/raft` checkout of `scripts/setup-deps`), then the claim-point kernel check in the
    form that exists today (every figure below measured 2026-10-22 on this box under the nono agent sandbox with
    `--inadvisably-no-sandbox`, i.e. NOT under Lake's `bwrap` sandbox; `docs/operational-lessons.md`, «Lean 4.35»):
    - (a) The plain `lake check` is the claim-point gate — the literal command, on an Oath box outside the agent

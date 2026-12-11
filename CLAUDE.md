@@ -212,7 +212,10 @@ Everything else is untrusted tooling.
   line), every row, no cached tier, plus the unseq
   scheduler's whole-tape-space check and, since 2026-12-03, the raft twin's
   eight deterministic schedules under go and under the machine
-  (`scripts/check-raft-twin`). Every heavy step runs through
+  (`scripts/check-raft-twin`). At a RELEASE the full replay of upstream
+  raft's interaction scripts under both is also a gate
+  (`scripts/check-raft-traces`, 17 to 28 minutes; `docs/release.md` §1.3,
+  [USER] 2026-12-11). Every heavy step runs through
   `cap` (`scripts/cap.sh`): the box tool `capped` when it is on PATH, sized
   by `CAPPED_MEM_MAX` (default 32G; a COLD full build is the measured
   `CAPPED_MEM_MAX=64G scripts/ci` case), the bare command where it is
