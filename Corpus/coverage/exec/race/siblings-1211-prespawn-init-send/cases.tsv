@@ -1,0 +1,2 @@
+# id	subject	args	expected_status	expected_reason	features	lane	why	params
+-	piInitSend	-	ok	-	goroutines,channels,race,closures,close,init,globals	confluent	a race member on this race-free program is the detector's false positive; the join orders the readout, so the certified set is one answer	width=4,sites=32

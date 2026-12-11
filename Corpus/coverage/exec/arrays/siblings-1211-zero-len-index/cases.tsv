@@ -1,0 +1,8 @@
+# id	subject	args	expected_status	expected_reason	features
+read-local	zlReadLocal	-	panic	index out of range [0] with length 0	arrays,indexing,panic,zero_len,globals
+read-negative	zlReadNegative	-	panic	index out of range [0] with length 0	arrays,indexing,panic,zero_len,globals
+store-local	zlStoreLocal	-	panic	index out of range [0] with length 0	arrays,indexing,panic,zero_len,globals,assignment
+incdec-field	zlIncDecField	-	panic	index out of range [0] with length 0	arrays,indexing,panic,zero_len,globals,structs,fields
+read-via-pointer	zlReadViaPointer	-	panic	index out of range [0] with length 0	arrays,indexing,panic,zero_len,globals,pointers,new
+store-via-pointer	zlStoreViaPointer	-	panic	index out of range [3] with length 0	arrays,indexing,panic,zero_len,globals,pointers,new,assignment
+nested-elem-gc-deviation	zlNestedElem	-	ok	-	arrays,indexing,panic,zero_len,globals,nested

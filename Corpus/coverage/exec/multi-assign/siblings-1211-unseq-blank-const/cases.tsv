@@ -1,0 +1,4 @@
+# id	subject	args	expected_status	expected_reason	features
+bool	bcBool	-	ok	-	multi_assign,assignment,evaluation_order,constants,globals,calls,slices,indexing,bools
+string	bcString	-	ok	-	multi_assign,assignment,evaluation_order,constants,globals,calls,slices,indexing,strings
+define	bcDefine	-	ok	-	multi_assign,assignment,evaluation_order,constants,globals,calls,slices,indexing,strings,short_decl

@@ -1,0 +1,4 @@
+# id	subject	args	expected_status	expected_reason	features
+index-arg	dkIndexArg	-	panic	index out of range	defer,interfaces,methods,nil,panic,evaluation_order,slices,indexing
+assert-arg	dkAssertArg	-	panic	interface conversion	defer,interfaces,methods,nil,panic,evaluation_order,type_assertions
+embedded	dkEmbedded	-	panic	integer divide by zero	defer,interfaces,methods,nil,panic,evaluation_order,embedding,division

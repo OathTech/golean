@@ -1,0 +1,5 @@
+# id	subject	args	expected_status	expected_reason	features
+assign	gfAssign	-	ok	-	evaluation_order,globals,structs,fields,assignment,calls
+compound	gfCompound	-	ok	-	evaluation_order,globals,structs,fields,assignment,calls
+tuple	gfTuple	-	ok	-	evaluation_order,globals,structs,fields,assignment,calls,multi_assign
+via-pointer-control	gfViaPointer	-	ok	-	evaluation_order,globals,structs,fields,assignment,calls,pointers

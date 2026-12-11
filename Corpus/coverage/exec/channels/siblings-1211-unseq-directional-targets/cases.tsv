@@ -1,0 +1,5 @@
+# id	subject	args	expected_status	expected_reason	features
+deref-target	dtDerefTarget	-	ok	-	channels,assignment,evaluation_order,globals,calls,pointers,multi_assign
+field-target	dtFieldTarget	-	ok	-	channels,assignment,evaluation_order,globals,calls,structs,fields,multi_assign
+map-key-call	dtMapKeyCall	-	ok	-	channels,assignment,evaluation_order,globals,calls,maps
+param-source	dtParamSource	-	ok	-	channels,assignment,evaluation_order,globals,calls,slices,indexing

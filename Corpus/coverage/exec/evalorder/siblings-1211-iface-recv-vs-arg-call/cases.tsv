@@ -1,0 +1,6 @@
+# id	subject	args	expected_status	expected_reason	features
+local-reassign	irLocalReassign	-	ok	-	evaluation_order,interfaces,methods,closures,calls
+local-set-nil	irLocalSetNil	-	ok	-	evaluation_order,interfaces,methods,closures,calls,nil
+local-from-nil	irLocalFromNil	-	panic	invalid memory address or nil pointer dereference	evaluation_order,interfaces,methods,closures,calls,nil,panic
+local-define	irLocalDefine	-	ok	-	evaluation_order,interfaces,methods,closures,calls,short_decl
+global-control	irGlobalControl	-	ok	-	evaluation_order,interfaces,methods,closures,calls,globals

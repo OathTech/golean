@@ -1,0 +1,4 @@
+# id	subject	args	expected_status	expected_reason	features
+error-kind	fpErrorKind	-	ok	-	stdlib,strings,methods,interfaces,defined_type
+bytes-buffer	fpBytesBuffer	-	ok	-	stdlib,strings,methods,interfaces,defined_type,bytes
+generic-body	fpGenericBody	-	ok	-	stdlib,strings,methods,interfaces,defined_type,generics

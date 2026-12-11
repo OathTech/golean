@@ -1,0 +1,5 @@
+# id	subject	args	expected_status	expected_reason	features	lane	why	params
+semaphore-prefilled	psSemaphorePrefilled	-	ok	-	goroutines,channels,race,closures	confluent	a race member on this race-free program is the detector's false positive; the join orders the readout, so the certified set is one answer	work=4000000,engine=dedup
+select-send	psSelectSend	-	ok	-	goroutines,channels,race,closures,select,close	confluent	a race member on this race-free program is the detector's false positive; the join orders the readout, so the certified set is one answer	work=4000000,engine=dedup
+cap3	psCap3	-	ok	-	goroutines,channels,race,closures,close	confluent	a race member on this race-free program is the detector's false positive; the join orders the readout, so the certified set is one answer	work=4000000,engine=dedup
+emptied-control	psEmptiedControl	-	ok	-	goroutines,channels,race,closures,close	confluent	a race member on this race-free program is the detector's false positive; the join orders the readout, so the certified set is one answer	work=4000000,engine=dedup

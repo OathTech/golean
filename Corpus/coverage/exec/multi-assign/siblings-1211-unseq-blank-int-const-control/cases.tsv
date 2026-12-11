@@ -1,0 +1,2 @@
+# id	subject	args	expected_status	expected_reason	features
+-	bicInt	-	ok	-	multi_assign,assignment,evaluation_order,constants,globals,calls,slices,indexing

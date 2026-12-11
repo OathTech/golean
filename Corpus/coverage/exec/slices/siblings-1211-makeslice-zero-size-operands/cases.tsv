@@ -1,0 +1,4 @@
+# id	subject	args	expected_status	expected_reason	features
+len-big-cap-small	mzLenBigCapSmall	-	panic	makeslice: len out of range	slices,make,panic,zero_len
+len-small-cap-big	mzLenSmallCapBig	-	panic	makeslice: cap out of range	slices,make,panic,zero_len
+zero-len-array-elem	mzZeroLenArrayElem	-	panic	makeslice: len out of range	slices,make,panic,zero_len,arrays

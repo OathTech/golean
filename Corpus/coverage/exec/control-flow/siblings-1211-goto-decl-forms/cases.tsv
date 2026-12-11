@@ -1,0 +1,12 @@
+# id	subject	args	expected_status	expected_reason	features
+comma-ok-recv	gdCommaOkRecv	-	ok	-	goto,labels,short_decl,channels,comma_ok
+var-recv	gdVarRecv	-	ok	-	goto,labels,short_decl,channels,comma_ok
+func-literal	gdFuncLiteral	-	ok	-	goto,labels,short_decl,channels,closures
+tuple-define	gdTupleDefine	-	ok	-	goto,labels,short_decl,globals,calls,multi_assign
+comma-ok-map	gdCommaOkMap	-	ok	-	goto,labels,short_decl,maps,comma_ok,calls
+min	gdMin	-	ok	-	goto,labels,short_decl,min,builtins,calls
+short-circuit	gdShortCircuit	-	ok	-	goto,labels,short_decl,bools,calls
+slice-literal	gdSliceLiteral	-	ok	-	goto,labels,short_decl,slices,literals,calls
+append	gdAppend	-	ok	-	goto,labels,short_decl,slices,append,calls
+addr-literal	gdAddrLiteral	-	ok	-	goto,labels,short_decl,structs,pointers,literals,calls
+const-control	gdConstControl	-	ok	-	goto,labels,short_decl

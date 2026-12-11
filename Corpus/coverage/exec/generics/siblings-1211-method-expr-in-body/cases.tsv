@@ -1,0 +1,4 @@
+# id	subject	args	expected_status	expected_reason	features
+direct-call	mbDirectCall	-	ok	-	generics,methods,interfaces,constraints,pointers
+deferred	mbDeferred	-	ok	-	generics,methods,interfaces,constraints,pointers,defer
+value-receiver-control	mbValueControl	-	ok	-	generics,methods,interfaces,constraints

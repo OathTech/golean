@@ -1,0 +1,11 @@
+# id	subject	args	expected_status	expected_reason	features
+len-defined-pointer	npLenDefinedPointer	-	ok	-	arrays,pointers,nil,len,defined_type
+len-alias-pointer	npLenAliasPointer	-	ok	-	arrays,pointers,nil,len,defined_type,aliases
+len-defined-of-defined	npLenDefinedOfDefined	-	ok	-	arrays,pointers,nil,len,defined_type
+cap-generic-array	npLenGenericArray	-	ok	-	arrays,pointers,nil,len,defined_type,cap,generics
+len-field-of-call	npLenFieldOfCall	-	ok	-	arrays,pointers,nil,len,defined_type,structs,fields
+len-recv-operand	npLenRecvOperand	-	ok	-	arrays,pointers,nil,len,defined_type,channels
+len-unnamed-control	npLenUnnamedControl	-	ok	-	arrays,pointers,nil,len
+slice-default-high	npSliceDefaultHigh	-	panic	invalid memory address or nil pointer dereference	arrays,pointers,nil,len,defined_type,slicing,panic,structs
+slice-low-only	npSliceLowOnly	-	panic	invalid memory address or nil pointer dereference	arrays,pointers,nil,len,defined_type,slicing,panic,structs
+slice-explicit-high-control	npSliceExplicitHigh	-	panic	invalid memory address or nil pointer dereference	arrays,pointers,nil,len,defined_type,slicing,panic,structs

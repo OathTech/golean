@@ -1,0 +1,5 @@
+# id	subject	args	expected_status	expected_reason	features
+error-v	nrErrorV	-	ok	-	stdlib,strings,methods,pointers,nil,panic,interfaces
+error-verbs	nrErrorVerbs	-	ok	-	stdlib,strings,methods,pointers,nil,panic,interfaces
+errorf	nrErrorf	-	ok	-	stdlib,strings,methods,pointers,nil,panic,interfaces
+stringer-sprint	nrStringerSprint	-	ok	-	stdlib,strings,methods,pointers,nil,panic,interfaces

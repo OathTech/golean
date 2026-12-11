@@ -1,0 +1,3 @@
+# id	subject	args	expected_status	expected_reason	features
+any	fliAny	-	ok	-	stdlib,strings,methods,interfaces,literals,embedding,nil
+error	fliError	-	ok	-	stdlib,strings,methods,interfaces,literals,embedding,nil

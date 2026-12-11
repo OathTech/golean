@@ -1,0 +1,6 @@
+# id	subject	args	expected_status	expected_reason	features
+elided-ptr-slice	fbElidedSlice	-	ok	-	stdlib,strings,methods,interfaces,literals,slices,pointers
+elided-ptr-map	fbElidedMap	-	ok	-	stdlib,strings,methods,interfaces,literals,maps,pointers
+elided-ptr-array	fbElidedArray	-	ok	-	stdlib,strings,methods,interfaces,literals,arrays,pointers
+type-param-range	fbTypeParamRange	-	ok	-	stdlib,strings,methods,interfaces,literals,generics,range,constraints
+type-param-map-index	fbTypeParamMapIndex	-	ok	-	stdlib,strings,methods,interfaces,literals,generics,maps,constraints

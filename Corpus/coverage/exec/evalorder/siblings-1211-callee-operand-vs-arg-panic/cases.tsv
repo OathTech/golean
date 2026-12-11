@@ -1,0 +1,9 @@
+# id	subject	args	expected_status	expected_reason	features
+func-slice-index	cpFuncSliceIndex	-	panic	integer divide by zero	evaluation_order,calls,panic,division,slices,indexing
+func-field-nil-pointer	cpFuncFieldNilPtr	-	panic	integer divide by zero	evaluation_order,calls,panic,division,structs,fields,pointers,nil
+nil-func-pointer	cpNilFuncPointer	-	panic	integer divide by zero	evaluation_order,calls,panic,division,pointers,nil
+asserted-callee	cpAssertedCallee	-	panic	integer divide by zero	evaluation_order,calls,panic,division,interfaces,type_assertions
+iface-field-nil-pointer	cpIfaceFieldNilPtr	-	panic	integer divide by zero	evaluation_order,calls,panic,division,interfaces,methods,pointers,nil
+iface-slice-index	cpIfaceSliceIndex	-	panic	integer divide by zero	evaluation_order,calls,panic,division,interfaces,methods,slices,indexing
+defer-func-slice-index-control	cpDeferFuncSliceIndex	-	panic	index out of range	evaluation_order,calls,panic,division,defer,slices,indexing
+defer-func-field-nil-pointer-control	cpDeferFuncFieldNilPtr	-	panic	invalid memory address or nil pointer dereference	evaluation_order,calls,panic,division,defer,structs,fields,pointers,nil
