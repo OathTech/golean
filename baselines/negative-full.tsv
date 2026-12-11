@@ -3,7 +3,7 @@
 # manifest_cases: 647  pass: 643  fail: 4
 # re-pinned: 2026-12-11 [AGENT], lane records/audit-siblings-1211 — ONE row ADDED, born FAIL/frontend-accepts:
 #   builtins/siblings-1211-print-struct-call-result-admitted (BUG-444's call-result form: gc rejects, the frontend exports). 646 -> 647,
-#   FAIL 3 + 1 = 4. Pinned from a run of that row only; the full scripts/ci --diff run is owed (the differential baseline's note of this date).
+#   FAIL 3 + 1 = 4. Pinned from a run of that row only, then confirmed by the full scripts/ci --diff run at a96427b5 (647/647; the differential baseline's note of this date).
 # re-pinned: 2026-12-11 [AGENT], lane records/pr4-audit-bugs-1211 (base 69437e4a) — BUG-444 ROWED ([USER] direction 2026-12-11): ONE row ADDED,
 #   born FAIL/frontend-accepts: builtins/audit-1208-print-global-struct-beside-call (gc rejects println of a package-level struct beside a
 #   call; the frontend exports it). 645 -> 646, PASS 643 unchanged, FAIL 2 + 1 = 3; no other row moved. From the same full run as the

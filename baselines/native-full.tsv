@@ -4,9 +4,10 @@
 #   external audit's entries ([USER] direction 2026-12-11: work the siblings next): 83 rows ADDED under */siblings-1211-*, 71 born FAIL (each
 #   on a Cases line of docs/BUGS.md: the new BUG-464..472 and 483, and the widened BUG-433, 435, 436, 437, 439, 446, 454, 455, 463) and 12
 #   born PASS (the controls); NOTHING ELSE MOVED: 7818 -> 7901, PASS 7424 + 12 = 7436, FAIL 394 + 71 = 465. The 71 by stage: 39 differential,
-#   25 lean-observation, 4 confluent, 3 frontend-export. PINNED FROM A RUN OF THE 83 ROWS ONLY (scripts/coverage run on the lane worktree);
-#   THE FULL scripts/ci --diff RUN IS OWED and this note is to be completed with its figures before any merge ask — held until
-#   records/pr4-audit-bugs-1211 is on main. Two rows appended to scripts/machine-causes.tsv; no cause key unclassified.
+#   25 lean-observation, 4 confluent, 3 frontend-export. Pinned first from a run of the 83 rows only, then CONFIRMED BY THE FULL
+#   RUN: scripts/ci --diff on the committed lane tip a96427b5 (clean tree, base b0771c62 = main), RESULT: PASS, 2130 s, differential
+#   7901/7901 and negative 647/647 with no regression, every speedbump ok, every FAIL cause classified. This note's completion is the
+#   only change after that run (comment lines of the two baselines). Two rows appended to scripts/machine-causes.tsv.
 # re-pinned: 2026-12-11 [AGENT], lane records/pr4-audit-bugs-1211 (base 69437e4a, main's tip) — the external audit's entries ROWED ([USER]
 #   direction 2026-12-11: reproducers in the corpus before the entries land): 20 rows ADDED, all born FAIL, each on its entry's Cases line in
 #   docs/BUGS.md (BUG-433..463, the nineteen entries a differential row can pin); NOTHING ELSE MOVED: 7798 -> 7818 rows, PASS 7424 unchanged,
