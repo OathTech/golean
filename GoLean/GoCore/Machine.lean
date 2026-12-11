@@ -1764,10 +1764,25 @@ def applyStmtOpValueCore.planWith (check : Except Stop Unit) (s : Store) (op : S
       -- 2026-09-02_t5-maxalloc-probes/). Exactly-at-limit requests
       -- pass (gc then fails to ALLOCATE — the true-OOM class, register
       -- #7 rider / D-001, not modeled).
+      -- BUG-434/435 (2026-12-11, [AGENT lane fix/bug-434-435-make-range]):
+      -- gc's `makeslice` takes `len` and `cap` CONVERTED to `int`
+      -- (cmd/compile walk/builtin.go `walkMakeSlice`: `Conv(len, TINT)` for
+      -- every integer kind no wider than `uint`), so an unsigned operand
+      -- `≥ intExclusiveUpperBound` (2^63) reaches it NEGATIVE: its `len < 0`
+      -- is this arm's `lenValue < 0 || lenValue ≥ 2^63`, and a negative
+      -- `cap` fails `overflow || mem > maxAlloc` at a non-zero element size
+      -- and `len > cap` at size zero — in both cases the outer test. The
+      -- operands are unbounded integers here, so each `< 0` test now carries
+      -- its `≥ intExclusiveUpperBound` half; before, a zero-size element
+      -- (`struct{}`, `[0]T`) let the wrapped count through to the budget
+      -- refusal, and a huge `len` under a small `cap` blamed the cap.
       let elemSize ← tySizeBytes ctx.types elem
-      if capValue < 0 || capValue * elemSize > maxAllocBytes
-          || lenValue < 0 || lenValue > capValue then
-        if lenValue < 0 || lenValue * elemSize > maxAllocBytes then
+      if capValue < 0 || capValue ≥ (intExclusiveUpperBound : Int)
+          || capValue * elemSize > maxAllocBytes
+          || lenValue < 0 || lenValue ≥ (intExclusiveUpperBound : Int)
+          || lenValue > capValue then
+        if lenValue < 0 || lenValue ≥ (intExclusiveUpperBound : Int)
+            || lenValue * elemSize > maxAllocBytes then
           panic "runtime error: makeslice: len out of range"
         else
           panic "runtime error: makeslice: cap out of range"
@@ -1856,8 +1871,15 @@ def applyStmtOpValueCore.planWith (check : Except Stop Unit) (s : Store) (op : S
             -- `make(chan struct{}, 1<<62)` (probe chan-struct0-huge),
             -- and so does this arm (the buffer is a capacity NUMBER
             -- here, never materialized).
+            -- BUG-434 (2026-12-11, [AGENT lane fix/bug-434-435-make-range]):
+            -- gc's `makechan` takes the size CONVERTED to `int`
+            -- (walk/builtin.go `walkMakeChan`), so an unsigned size
+            -- `≥ intExclusiveUpperBound` (2^63) is its `size < 0`; the
+            -- unbounded integer here needs the bound spelled out, or a
+            -- zero-size element let it through as a wrapped capacity.
             let elemSize ← tySizeBytes ctx.types elem
-            if size < 0 || size * elemSize > maxAllocBytes - chanHeaderBytes then
+            if size < 0 || size ≥ (intExclusiveUpperBound : Int)
+                || size * elemSize > maxAllocBytes - chanHeaderBytes then
               panic "makechan: size out of range"
             pure size.toNat
       -- S3 (the S0 audit's reachable W arm): as `makeMap` — the cap-less

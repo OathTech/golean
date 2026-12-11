@@ -3990,6 +3990,23 @@ private def wideValueTests : IO Bool := do
   passed := passed && (← expectTrue "wide target check: makeSlice and makeChan validate their sizes BEFORE the target — a bad size with a nil target is the size panic"
     (panicHas (stopOf (.makeSlice .int false) [.nil, .int (-1) .int]) "makeslice: len out of range"
       && panicHas (stopOf (.makeChan .int true) [.nil, .int (-1) .int]) "makechan: size out of range"))
+  -- BUG-434/435 (2026-12-11, [AGENT lane fix/bug-434-435-make-range]): gc converts a size
+  -- operand to `int`, so an unsigned operand at or past 2^63 is its negative size. A ZERO-SIZE
+  -- element (`[0]int` here) is the case the byte-size test cannot see.
+  let zs : GoCore.Ty := .array 0 .int
+  let big : GoValue := .int ((2 : Int) ^ 63) .uint64
+  let umax : GoValue := .int ((2 : Int) ^ 64 - 1) .uint64
+  passed := passed && (← expectTrue "BUG-435: make([][0]int, n) with n >= 2^63 is gc's `len out of range` — len alone, len huge under a small cap, and both huge"
+    (panicHas (stopOf (.makeSlice zs false) [.nil, big]) "makeslice: len out of range"
+      && panicHas (stopOf (.makeSlice zs true) [.nil, big, .int 5 .int]) "makeslice: len out of range"
+      && panicHas (stopOf (.makeSlice zs true) [.nil, umax, umax]) "makeslice: len out of range"))
+  passed := passed && (← expectTrue "BUG-435: make([][0]int, 5, n) with n >= 2^63 is gc's `cap out of range`"
+    (panicHas (stopOf (.makeSlice zs true) [.nil, .int 5 .int, big]) "makeslice: cap out of range"
+      && panicHas (stopOf (.makeSlice zs true) [.nil, .int 5 .int, umax]) "makeslice: cap out of range"))
+  passed := passed && (← expectTrue "BUG-434: make(chan [0]int, n) with n >= 2^63 is gc's `makechan: size out of range`; 2^63 - 1 passes the size check (the nil target is what stops it)"
+    (panicHas (stopOf (.makeChan zs true) [.nil, big]) "makechan: size out of range"
+      && panicHas (stopOf (.makeChan zs true) [.nil, umax]) "makechan: size out of range"
+      && isNilDeref (stopOf (.makeChan zs true) [.nil, .int ((2 : Int) ^ 63 - 1) .int])))
   passed := passed && (← expectTrue "wide target check: makeMap evaluates its hint and copySlice its slices BEFORE the target — a non-int hint or a non-slice operand with a nil target is the operand's refusal"
     ((match stopOf (.makeMap true) [.nil, .bool true] with | some (.stuck _) => true | _ => false)
       && (match stopOf .copySlice [.nil, .int 1 .int, src] with | some (.stuck _) => true | _ => false)))
