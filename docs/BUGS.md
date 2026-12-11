@@ -12642,10 +12642,11 @@ WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling 
 
 ## BUG-434 — `make(chan T, n)` with zero-size `T` and unsigned `n ≥ 2^63` succeeds with negative wrapped `cap(ch)` instead of panicking
 
-- Status: open
+- Status: fixed (2026-12-12, [AGENT] lane `fix/bug-434-435-make-range`: the `.makeChan` arm of `applyStmtOpValueCore.planWith` tests `size ≥ 2^63` (`intExclusiveUpperBound`) beside `size < 0` — what `runtime.makechan` sees after the compiler converts every integer kind to `int` (`walkMakeChan`: `Conv(arg, TINT)`; on amd64 `makechan64` is never used), so an unsigned size at or past 2^63 is the negative int and panics `makechan: size out of range` whatever the element size; no theorem, equation or contract statement changed)
 - Pinned-by: differential
 - Cases: channels/audit-1208-makechan-zero-size-huge
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
+- Neighbourhood: the `make` size operands — fixed with BUG-435 from one reading of the compiler's conversion and the two runtime checks; a 624-case battery (elements `struct{}`, `[0]int`, `int`, `byte`; sizes `uint64`/`uint`/`uintptr`/`int64`/`int` at 2^63-1, 2^63, 2^64-1, -1, min-int; chan, slice len/cap forms, map hints) went from 215 disagreements with gc to 88, none regressed; the 88 are two older classes, neither this entry's: gc's inline stack-path check for a non-escaping `make([]T, len, cap)` (40 cases; BUG-485, reserved, awaiting the owner's ruling) and the materialisation-budget refusal for `make([]struct{}, 1<<63-1)` (48 cases, a named refusal). The map hint stays a non-panic at every value, as gc clamps it.
 
 WHAT: `var n uint64 = 1 << 63; ch := make(chan struct{}, n); return cap(ch)` — real Go panics with `makechan: size out of range`; GoLean returns `status: ok` with value `-9223372036854775808`.
 
@@ -12653,10 +12654,11 @@ WHERE: `GoLean/GoCore/Machine.lean:1859-1862` (`applyStmtOpValueCore.planWith`, 
 
 ## BUG-435 — `make([]T, len[, cap])` with zero-size `T` and unsigned `len`/`cap ≥ 2^63` refuses `unsupported` (`sliceCapBudget`) instead of raising the recoverable `makeslice` panic
 
-- Status: open
+- Status: fixed (2026-12-12, [AGENT] lane `fix/bug-434-435-make-range`: the `.makeSlice` arm of `applyStmtOpValueCore.planWith` tests BOTH operands against 2^63 (`intExclusiveUpperBound`) beside `< 0` — outer condition `cap < 0 ∨ cap ≥ 2^63 ∨ cap·size > maxAlloc ∨ len < 0 ∨ len ≥ 2^63 ∨ len > cap`, inner `len < 0 ∨ len ≥ 2^63 ∨ len·size > maxAlloc` for the len text and the cap text otherwise — which is `runtime.makeslice` over the converted ints (`walkMakeSlice`: `Conv(arg, TINT)`), len first, so a huge len gets `len out of range` even beside a small valid cap; no theorem, equation or contract statement changed)
 - Pinned-by: differential
 - Cases: slices/audit-1208-makeslice-zero-size-huge, slices/siblings-1211-makeslice-zero-size-operands/len-big-cap-small, slices/siblings-1211-makeslice-zero-size-operands/len-small-cap-big, slices/siblings-1211-makeslice-zero-size-operands/zero-len-array-elem
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
+- Neighbourhood: the `make` size operands — see BUG-434's line (one fix, one battery). This entry's cells: zero-size element (`struct{}`, `[0]int`) with len-only, len-big/cap-small, len-small/cap-big and both-big forms at unsigned values ≥ 2^63, all agreeing with gc after the fix; non-zero-size elements were already caught by the byte-size test. Not this entry: BUG-485 (gc's stack-path text, reserved, awaiting ruling) and the budget refusal at 2^63-1.
 
 WHAT: `var n uint64 = 1 << 63; _ = make([]struct{}, n)` inside a `defer`/`recover` — real Go panics with `runtime error: makeslice: len out of range` (recoverable); GoLean bypasses the panic check and refuses with `status: unsupported` (`sliceCapBudget`).
 

@@ -1,5 +1,12 @@
 # GoLean native-frontend full-corpus differential baseline
-# cases: 7901 (7436 PASS / 465 FAIL)
+# cases: 7901 (7441 PASS / 460 FAIL)
+# re-pinned: 2026-12-12 [AGENT], lane fix/bug-434-435-make-range (base 06777f38, main's tip) — BUG-434 and BUG-435 FIXED: `make`'s size
+#   operands are tested against the int range as gc's runtime.makechan / runtime.makeslice see them after the compiler's conversion to int
+#   (GoLean/GoCore/Machine.lean, applyStmtOpValueCore.planWith: `≥ 2^63` beside each `< 0`; makeSlice tests both operands, len first).
+#   5 rows FAIL -> PASS, NOTHING ELSE MOVED: channels/audit-1208-makechan-zero-size-huge (was differential), slices/audit-1208-makeslice-
+#   zero-size-huge (was lean-observation unsupported:slice-cap-budget), slices/siblings-1211-makeslice-zero-size-operands/{len-big-cap-small
+#   (was differential), len-small-cap-big, zero-len-array-elem (both were lean-observation unsupported:slice-cap-budget)}. 7901 rows, PASS
+#   7436 + 5 = 7441, FAIL 465 - 5 = 460. Confirmed by the full run named in the lane's records commit.
 # re-pinned: 2026-12-11 [AGENT], lane records/audit-siblings-1211 (cut from records/pr4-audit-bugs-1211 at b0771c62) — the SIBLING rows of the
 #   external audit's entries ([USER] direction 2026-12-11: work the siblings next): 83 rows ADDED under */siblings-1211-*, 71 born FAIL (each
 #   on a Cases line of docs/BUGS.md: the new BUG-464..472 and 483, and the widened BUG-433, 435, 436, 437, 439, 446, 454, 455, 463) and 12
@@ -13927,7 +13934,7 @@ PASS	assign-order/early-store-under-recover/local-target-global-divisor	-	-
 PASS	assign-order/early-store-under-recover/global-read-in-operand	-	-
 PASS	assign-order/early-store-under-recover/two-statements-control	-	-
 FAIL	arrays/audit-1208-len-nil-defined-array-pointer	lean-observation	unsupported:len-nil-pointer-operand
-FAIL	channels/audit-1208-makechan-zero-size-huge	differential	-
+PASS	channels/audit-1208-makechan-zero-size-huge	-	-
 FAIL	channels/audit-1208-select-ok-into-any	lean-observation	stuck:interface-cell-unboxed-bool
 FAIL	channels/audit-1208-unseq-directional-target	lean-observation	error:decoder-unseq-local-atom-annotation
 FAIL	channels/audit-1208-unseq-make-directional	lean-observation	error:decoder-unseq-allocation-type
@@ -13945,7 +13952,7 @@ FAIL	generics/audit-1208-method-expr-pointer-receiver	frontend-export	FR-3/metho
 FAIL	multi-assign/audit-1208-unseq-blank-addr	lean-observation	error:decoder-node-no-type
 FAIL	race/audit-1208-prespawn-buffered	confluent	-
 FAIL	slices/audit-1208-append-nil-spread	lean-observation	stuck:nil-slice-operand
-FAIL	slices/audit-1208-makeslice-zero-size-huge	lean-observation	unsupported:slice-cap-budget
+PASS	slices/audit-1208-makeslice-zero-size-huge	-	-
 FAIL	arrays/siblings-1211-nil-named-array-pointer/cap-generic-array	lean-observation	unsupported:cap-nil-pointer-operand
 FAIL	arrays/siblings-1211-nil-named-array-pointer/len-alias-pointer	lean-observation	unsupported:len-nil-pointer-operand
 FAIL	arrays/siblings-1211-nil-named-array-pointer/len-defined-of-defined	lean-observation	unsupported:len-nil-pointer-operand
@@ -14024,8 +14031,8 @@ PASS	race/siblings-1211-prespawn-buffered/emptied-control	confluent	-
 FAIL	race/siblings-1211-prespawn-buffered/select-send	confluent	-
 FAIL	race/siblings-1211-prespawn-buffered/semaphore-prefilled	confluent	-
 FAIL	race/siblings-1211-prespawn-init-send	confluent	-
-FAIL	slices/siblings-1211-makeslice-zero-size-operands/len-big-cap-small	differential	-
-FAIL	slices/siblings-1211-makeslice-zero-size-operands/len-small-cap-big	lean-observation	unsupported:slice-cap-budget
-FAIL	slices/siblings-1211-makeslice-zero-size-operands/zero-len-array-elem	lean-observation	unsupported:slice-cap-budget
+PASS	slices/siblings-1211-makeslice-zero-size-operands/len-big-cap-small	-	-
+PASS	slices/siblings-1211-makeslice-zero-size-operands/len-small-cap-big	-	-
+PASS	slices/siblings-1211-makeslice-zero-size-operands/zero-len-array-elem	-	-
 PASS	slices/siblings-1211-pointer-elem-literal-beside-call/alias-control	-	-
 FAIL	slices/siblings-1211-pointer-elem-literal-beside-call/pointer-elem	frontend-export	FR-28/alloc-payload-panic-order
