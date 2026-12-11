@@ -12631,12 +12631,14 @@ DISPOSITION: BUG-280's third disposition applied ([AGENT] 2026-11-09, under the 
 
 - Status: open
 - Pinned-by: differential
-- Cases: race/audit-1208-prespawn-buffered
-- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations --max-sites 32` against `go run -race`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red. The row pins the false positive (the race-free program; the row is red at `confluent` on the `race` member). The false negative has no row: the racy program's set holds `race` beside the unflagged `ok 1` member, and the `racy` lane asks only that `race` be a member.
+- Cases: race/audit-1208-prespawn-buffered, race/siblings-1211-prespawn-buffered/semaphore-prefilled, race/siblings-1211-prespawn-buffered/select-send, race/siblings-1211-prespawn-buffered/cap3, race/siblings-1211-prespawn-init-send
+- Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations --max-sites 32` against `go run -race`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red. The row pins the false positive (the race-free program; the row is red at `confluent` on the `race` member). The false negative has no row (the WIDER paragraph below says why).
 
 WHAT: `raceUpdate` short-circuits whenever `m'.threads.size ≤ 1`, and `$pkginit` runs without a `RaceState`. When main (or `init()`) performs `k` net sends on a buffered channel of capacity `C ≥ 2` (`k % C ≠ 0`) before the first `go` statement, `ChanClocks.sendCount` stays `0` while the buffer holds `k` elements. After a second goroutine spawns, the `(k+1)`-th send writes to `slots[0]` instead of `slots[k % C]`, while the 1st receive reads `slots[0]` and the `(k+1)`-th receive reads empty `slots[k % C]`. This produces BOTH a **false negative** (racy `ch := make(chan int, 2); ch <- 1; x := 0; go func(){ x = 1; ch <- 2 }(); <-ch; return x` emits `status: ok, value: 1` with no race, which is unreachable in race-free Go) and a **false positive** (race-free `ch := make(chan int, 2); ch <- 1; x := 0; done := make(chan struct{}); go func(){ <-ch; <-ch; _ = x; close(done) }(); x = 1; ch <- 2; <-done` emits `status: race` under `coverage-observations` while `go run -race` is green).
 
 WHERE: `GoLean/GoCore/Multi.lean:1934-1935` (`raceUpdate`), `GoLean/GoCore/Race.lean:347-369` (`RaceState.chanOf`, `RaceState.slotOp`), and `GoLean/GoCore/Multi.lean:2192` (`runProgramPoolOutM`).
+
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): The entry understates it: both directions can be TOTAL. A race-FREE program whose whole certified set is `{race}` — a capacity-2 channel pre-filled with one element and used as a mutex around `x++` in main and in one child (`sem <- 1; x++; <-sem` on both sides); gc answers 2, `go run -race` is green, and gc's answer is not in the set (row `semaphore-prefilled`, both engines, `certified=checkCert`). A RACY program whose set has no `race` member: `ch := make(chan int, 2); ch <- 0; x := 0; go func() { x = 1; ch <- 1 }(); if len(ch) == 2 { <-ch; return x }; return -1` enumerates `{ok -1, ok 1}`. More entry routes for the false `race`: a pre-spawn send made through `select`, capacity 3 with two sends and one receive before the spawn, a send in `init()` on a package-level channel. Counts that leave both indices congruent to the buffer are fine (row `emptied-control`, green). The false negative still has NO row, for a reason other than the one first written here: the `racy` lane needs `go run -race` to report, and gc never takes the racy branch of the program above (its twin that spins on `len(ch)` is flagged by TSan but needs `runtime.Gosched`, unmodelled); on the audit's own racy program the set does hold `race`, so a `racy` row passes.
 
 ## BUG-434 — `make(chan T, n)` with zero-size `T` and unsigned `n ≥ 2^63` succeeds with negative wrapped `cap(ch)` instead of panicking
 
@@ -12653,34 +12655,40 @@ WHERE: `GoLean/GoCore/Machine.lean:1859-1862` (`applyStmtOpValueCore.planWith`, 
 
 - Status: open
 - Pinned-by: differential
-- Cases: slices/audit-1208-makeslice-zero-size-huge
+- Cases: slices/audit-1208-makeslice-zero-size-huge, slices/siblings-1211-makeslice-zero-size-operands/len-big-cap-small, slices/siblings-1211-makeslice-zero-size-operands/len-small-cap-big, slices/siblings-1211-makeslice-zero-size-operands/zero-len-array-elem
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `var n uint64 = 1 << 63; _ = make([]struct{}, n)` inside a `defer`/`recover` — real Go panics with `runtime error: makeslice: len out of range` (recoverable); GoLean bypasses the panic check and refuses with `status: unsupported` (`sliceCapBudget`).
 
 WHERE: `GoLean/GoCore/Machine.lean:1767-1782` (`applyStmtOpValueCore.planWith`, `.makeSlice` arm) omits `≥ intExclusiveUpperBound` (`2^63`).
 
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): The same arm also answers the WRONG PANIC: `make([]struct{}, n, 5)` with `n = 1<<63` panics `makeslice: cap out of range` where gc says `len out of range` (row `len-big-cap-small`, differential); `make([]struct{}, 5, n)` and `make([][0]int, n)` refuse `unsupported` as the entry says. A fix tests both operands against the bound, len first.
+
 ## BUG-436 — `degradeGotoDeclares` misses `chan-recv` (`"targets"`), `unseq` (`"then"`), and `"block"` in `goto` functions — silent wrong value `0`
 
 - Status: open
 - Pinned-by: differential
-- Cases: control-flow/audit-1208-goto-declares/chan-recv, control-flow/audit-1208-goto-declares/unseq
+- Cases: control-flow/audit-1208-goto-declares/chan-recv, control-flow/audit-1208-goto-declares/unseq, control-flow/siblings-1211-goto-decl-forms/comma-ok-recv, control-flow/siblings-1211-goto-decl-forms/var-recv, control-flow/siblings-1211-goto-decl-forms/func-literal, control-flow/siblings-1211-goto-decl-forms/tuple-define, control-flow/siblings-1211-goto-decl-forms/comma-ok-map, control-flow/siblings-1211-goto-decl-forms/min, control-flow/siblings-1211-goto-decl-forms/short-circuit, control-flow/siblings-1211-goto-decl-forms/slice-literal, control-flow/siblings-1211-goto-decl-forms/append, control-flow/siblings-1211-goto-decl-forms/addr-literal
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: In a function containing `goto`, top-level `v := <-ch; goto L; L: return v` (and `x := g + f(); goto L; L: return x` lowered via `unseq`) return `0` in GoLean with `status: ok`, where real Go returns `42` and `30`.
 
 WHERE: `tools/nativefrontend/emit.go:2609-2670` (`degradeGotoDeclares`, called from `emitGotoBody` at `:3031`) only rewrites `"stmt": "var"`, `"target"`, `"okTarget"`, and `"lhs"`, missing `"targets"` on `"stmt": "chan-recv"` (`emit.go:13090`), `"then"` on `"stmt": "unseq"` (`unseq_lower.go:1817`), and `"block"` wrappers (`emit.go:13092`). The undegraded `"declare"` shadows the hoisted outer cell inside the segment's inner block, leaving the outer cell at its zero value.
 
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): Far wider than the two rows: EVERY declaration made by a channel receive or by a statement lowered as an unseq graph is lost in a goto function. Silent wrong values: `v, ok := <-c` and `var v, ok = <-c` (ok false, -1 for 42), `v := <-c` inside a func literal (0), `x, y := g+f(), 3` (0 for 33), `v, ok := m[f()]` (-1 for 5), `x := min(f(), g)` (0), `a := g > 50 || f() > 0` (false). Spurious PANICS where gc has a value: `s := []int{f(), g, f()}` then `s[1]` and `x := append(s, f(), g)` then `x[2]` (index out of range on the zero slice), `p := &T{f(), g}` (nil dereference). The hunt saw leftover declares only under `chan-recv.targets` and `unseq.then`, never the `block` kind the entry also names. The older goto rows declare from constants and simple arithmetic only (row `const-control`, green).
+
 ## BUG-437 — `fmt.Sprint` / `Sprintln` / dynamic `Sprintf` render `"%!v(PANIC=...)"` instead of `"<nil>"` when a typed-nil pointer's `String()` or `Error()` explicitly panics
 
 - Status: open
 - Pinned-by: differential
-- Cases: fmt/audit-1208-nil-stringer-explicit-panic
+- Cases: fmt/audit-1208-nil-stringer-explicit-panic, fmt/siblings-1211-nil-receiver-panicking-method/error-v, fmt/siblings-1211-nil-receiver-panicking-method/error-verbs, fmt/siblings-1211-nil-receiver-panicking-method/errorf, fmt/siblings-1211-nil-receiver-panicking-method/stringer-sprint
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `type T struct{ s string }; func (t *T) String() string { panic("boom") }; var p *T; fmt.Sprint(p)` — real Go returns `"<nil>"` (`fmt/print.go` `catchPanic`); GoLean returns `status: ok` with `"%!v(PANIC=String method: boom)"`. (Unlike a nil-dereference panic inside `String()`, an explicit string panic does not trigger BUG-099's `r.(error)` refusal.)
 
 WHERE: `tools/nativefrontend/stdlibshim.go:496-504` (`goleanShimFmtErrorCall`), `:584-592` (`goleanShimFmtDynVerb` hardcoding `isNilPtr = false`), and `tools/nativefrontend/fmtdesugar.go:268-336`.
+
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): Not confined to Sprint/Sprintln/dynamic Sprintf: the STATIC route has it too. A nil `*T` whose `Error` panics with a string, held in an `error`: `fmt.Sprintf("%v", e)` gives `%!v(PANIC=Error method: boom)` for gc's `<nil>`; the same under `%s|%q|%x`, through `fmt.Errorf("w: %v", e)`, and for a nil `*T` held in a `fmt.Stringer` under `fmt.Sprint`. A fix scoped to the dyn shim leaves these red.
 
 ## BUG-438 — `walkFormatterBoxing` misses tuple-forwarding boxing of `fmt.Formatter` (`sink(pair())`, `return pair()`, `var a, b any = pair()`) — silent wrong value
 
@@ -12697,12 +12705,14 @@ WHERE: `tools/nativefrontend/fmtdesugar.go:794-857` (`walkFormatterBoxing`: `cal
 
 - Status: open
 - Pinned-by: differential
-- Cases: fmt/audit-1208-fprint-named-string-stringer
+- Cases: fmt/audit-1208-fprint-named-string-stringer, fmt/siblings-1211-fprint-method-routes/error-kind, fmt/siblings-1211-fprint-method-routes/bytes-buffer, fmt/siblings-1211-fprint-method-routes/generic-body
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; code-verified in `fmtdesugar.go:344-384`; live run requires `deps/go` for `*strings.Builder`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red. (The audit recorded this one as code-verified; the row runs it: the machine answers `hi`.)
 
 WHAT: `type S string; func (s S) String() string { return "custom:" + string(s) }; fmt.Fprint(&b, S("hi"))` — real Go invokes `String()` and writes `"custom:hi"`; GoLean's `Fprint` desugar converts `S("hi")` directly to `string` and calls `b.WriteString("hi")`.
 
 WHERE: `tools/nativefrontend/fmtdesugar.go:344-384` (`emitFmtCall`, `if fn == "Fprint"`) checks `refuseFormatter` and `basic.Info()&types.IsString != 0` without checking `types.Implements(argTy, errIface)` or `types.Implements(argTy, fmtStringerIface)`.
+
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): More routes, same answer (`hi` for gc's method result): a defined string type with an `Error` method, a `*bytes.Buffer` writer, and a generic body `func show[T any](x T)` instantiated at the Stringer string type.
 
 ## BUG-440 — `unseqAddrTaken` misses pointer-receiver method values (`f := s.Inc`), under-approximating Go's evaluation-order nondeterminism
 
@@ -12750,7 +12760,7 @@ WHERE: `tools/nativefrontend/unseq.go:853-861` checks only `v.X` (not `v.Y`) for
 ## BUG-444 — `println` of a named struct in a statement admitted into `unseq` (`println(gs, bump())` with a package-level `gs`; `println(mkT(), g, bump())`), accepting illegal Go and hitting `stuck`
 
 - Status: open
-- Pinned-by: none (a compile-NEGATIVE row pins it, which a `- Cases:` line cannot list (check-bugs reads the differential baseline): `builtins/audit-1208-print-global-struct-beside-call`, red at `frontend-accepts` in `baselines/negative-full.tsv` since 2026-12-11)
+- Pinned-by: none (a compile-NEGATIVE row pins it, which a `- Cases:` line cannot list (check-bugs reads the differential baseline): `builtins/audit-1208-print-global-struct-beside-call`, red at `frontend-accepts` in `baselines/negative-full.tsv` since 2026-12-11; and `builtins/siblings-1211-print-struct-call-result-admitted` (the call-result operand in a three-operand println), red at the same stage)
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`.
 
 WHAT: `type S struct{ X int }; var s S` at package level, then `println(s, bump())` (also `println(*p, bump())`, and the same statement under `defer` or in a func literal) — real Go refuses to compile (`illegal types for operand: print`); GoLean exports a wire and hits `status: stuck` (`"print of an operand gc's print does not accept: GoLean.GoValue.struct ..."`).
@@ -12772,12 +12782,14 @@ WHERE: `tools/nativefrontend/unseq.go:629-650, 1293, 1310, 1332, 1701` and `unse
 
 - Status: open
 - Pinned-by: differential
-- Cases: arrays/audit-1208-len-nil-defined-array-pointer
+- Cases: arrays/audit-1208-len-nil-defined-array-pointer, arrays/siblings-1211-nil-named-array-pointer/len-defined-pointer, arrays/siblings-1211-nil-named-array-pointer/len-alias-pointer, arrays/siblings-1211-nil-named-array-pointer/len-defined-of-defined, arrays/siblings-1211-nil-named-array-pointer/cap-generic-array, arrays/siblings-1211-nil-named-array-pointer/len-field-of-call, arrays/siblings-1211-nil-named-array-pointer/len-recv-operand, arrays/siblings-1211-nil-named-array-pointer/slice-default-high, arrays/siblings-1211-nil-named-array-pointer/slice-low-only
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `type A [3]int; func f() *A { return nil }; return len(f()) + cap(f())` — real Go returns `6`; GoLean refuses `status: unsupported` (`"len for non-array/slice/map value GoLean.GoValue.nil"`).
 
 WHERE: `GoLean/GoCore/Machine.lean:626-643` (`.lengthOf`) and `:663-676` (`.capacityOf`) match `some (.pointer (.array n _))` without resolving `.defined` via `ctx.types.resolve`.
+
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): Wider than a call operand and than `.defined` under the pointer: the same refusal for a DEFINED pointer type (`type PA *A`: the name is at the top), an alias of the pointer type, a defined-of-defined array (`*AA`, `type AA A`), a generic array (`*G[int]`, `type G[T any] [3]T`, through `cap`), a field of a call result, and a channel-receive operand — gc answers 3 for each. And no call is needed: `var t T; s := t.p[:]` and `t.p[1:]` with `p *A` nil refuse `unsupported` where gc raises the nil-dereference panic, because the omitted high bound is spelled as `len` of the operand; `t.p[:2]` is right (row `slice-explicit-high-control`). The unnamed `*[3]int` is right (row `len-unnamed-control`). A fix resolves the name at both levels.
 
 ## BUG-447 — `(*A)(s)` (slice-to-pointer-to-defined-array) with `len(s) < N` refuses `unsupported` instead of panicking
 
@@ -12826,23 +12838,27 @@ WHERE: `tools/nativefrontend/unseq.go:396-399, 1076, 1102-1103` and `unseq_lower
 
 - Status: open
 - Pinned-by: differential
-- Cases: channels/audit-1208-unseq-directional-target
+- Cases: channels/audit-1208-unseq-directional-target, channels/siblings-1211-unseq-directional-targets/deref-target, channels/siblings-1211-unseq-directional-targets/field-target, channels/siblings-1211-unseq-directional-targets/map-key-call, channels/siblings-1211-unseq-directional-targets/param-source
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `ch := make(chan int, 1); a := make([]chan<- int, 2); a[g+f()] = ch` — real Go succeeds; GoLean fails whole-wire decode with `status: error` (`"source-local atom 'ch' ... is annotated Ty.chan .send ... disagrees with its declaration Ty.chan .both ..."`).
 
 WHERE: `tools/nativefrontend/unseq_lower.go:188-208, 1793-1805` (`ensureCell` overwrites the source-local atom's `"type"`) vs. `GoLean/NativeToIR.lean:1806-1826` (`unseqCheckLocalAtoms`).
 
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): Not specific to a slice-element target: the same whole-wire refusal whenever a private `chan T` local or parameter is stored to a directional target in a statement with a planned target — `*p, n = ch, k+bump()`, `s.r, n = ch, …`, `m[k+bump()] = ch`, and a parameter source.
+
 ## BUG-455 — `emitSelector` `MethodExpr` (`T.M`) omits type-parameter re-resolution, falsely refusing legal pointer-receiver generic method expressions
 
 - Status: open
 - Pinned-by: differential
-- Cases: generics/audit-1208-method-expr-pointer-receiver
+- Cases: generics/audit-1208-method-expr-pointer-receiver, generics/siblings-1211-method-expr-in-body/direct-call, generics/siblings-1211-method-expr-in-body/deferred
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `func callME[T Getter](x T) int { fn := T.Get; return fn(x) }` instantiated with `*S` (where `func (s *S) Get() int` has a pointer receiver) — real Go returns `42`; GoLean refuses with `"method expression (*main.S).Get over a value-receiver method (deref adapter not modeled)"`.
 
 WHERE: `tools/nativefrontend/emit.go:8178-8269` (`MethodExpr` arm omits the `e.curSubst` re-resolution performed by `MethodVal` and `emitMethodCall`).
+
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): Also reached by `T.Get(x)` called directly and by `defer T.Set(x, 7)`; the value-receiver instantiation lowers (row `value-receiver-control`). The hunt reports the same under a pointer constraint and in a method stencil (not rowed).
 
 ## BUG-462 — blank target paired with `&x` / `&g` in admitted `unseq` multi-assign omits `"type"` on `ref`/`globaladdr`, failing whole-wire decode
 
@@ -12859,9 +12875,132 @@ WHERE: `tools/nativefrontend/unseq_lower.go:376-378` calls `e.emitAddressOf(id)`
 
 - Status: open
 - Pinned-by: differential
-- Cases: defer/audit-1208-nil-interface-method-args
+- Cases: defer/audit-1208-nil-interface-method-args, defer/siblings-1211-nil-iface-arg-kinds/index-arg, defer/siblings-1211-nil-iface-arg-kinds/assert-arg, defer/siblings-1211-nil-iface-arg-kinds/embedded
 - Discovered: 2026-12-08 (external audit at `5f46f193`); the audit's record: audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`. Rowed 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` ([USER] direction 2026-12-11: reproducers in the corpus before the entries land), every row born red.
 
 WHAT: `var i I; z := 0; defer i.M(1 / z)` — real Go evaluates arguments before checking the nil interface receiver and panics with `runtime error: integer divide by zero`; GoLean panics with `runtime error: invalid memory address or nil pointer dereference`.
 
 WHERE: `tools/nativefrontend/emit.go:3480-3492` (`DeferStmt`), `:3511-3523` (`GoStmt`), and `:8115-8154` (`emitSelector` hoists the nil-interface check before `emitCallArgs` whenever `sweepOrderedEventAfter(sel.End())` is false).
+
+WIDER (2026-12-11, [AGENT] lane `records/audit-siblings-1211`, from the sibling hunt over the audit's entries; each form below is a row on the Cases line, run against go1.26.5 and the machine): Not only a division: `defer i.M(s[big])` and `defer i.M(a.(int))` raise the nil-dereference panic for gc's index and interface-conversion panics, and an EMBEDDED nil interface (`type EI struct{ I }; defer e.M(1/z)`) does the same. The ordinary-call counterpart is BUG-472.
+
+## BUG-464 — an out-of-range index into a ZERO-LENGTH array panics with the index as written (`index out of range [3] with length 0`, `[-2]`) where gc always reports index 0 (`index out of range [0] with length 0`) — the wrong panic text on a read, a store, `++`, and a read through a pointer
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: arrays/siblings-1211-zero-len-index/read-local, arrays/siblings-1211-zero-len-index/read-negative, arrays/siblings-1211-zero-len-index/store-local, arrays/siblings-1211-zero-len-index/incdec-field, arrays/siblings-1211-zero-len-index/read-via-pointer
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «machine type and size shapes»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: `var x [0]int; return x[three]` (`three` a variable holding 3) — gc `runtime error: index out of range [0] with length 0`, the machine `[3] with length 0`; a negative index gives `[-2]` with no length on the machine and the same `[0] with length 0` on gc. Same for `x[i] = 1`, `t.z[i]++` on a field, and `p := new([0]int); p[i]`. gc prints the real index for a STORE through the pointer (`p[i] = 5`: `[3] with length 0`), and the machine agrees there (row `store-via-pointer`, green).
+
+WHERE: `GoLean/GoCore/Ops.lean:302-315` (`arrayIndexNat` / `indexOutOfRangePanic`) by the hunt's reading: no zero-length case. Why gc reports 0 was not traced in gc's source.
+
+## BUG-465 — gc's default build SKIPS the bounds check on an index into `[0][k]T` with k ≥ 2 — `var x [0][2]int; return x[three][1]` answers 0 on gc where the spec requires the run-time panic the machine raises; red by design pending the owner's ruling (BUG-432's class: the oracle's deviation)
+
+- Status: open (2026-12-11)
+- Pinned-by: none (red by design: the machine holds the spec's answer; the row records gc's deviation and trips if the machine stops panicking)
+- Expect: FAIL
+- Cases: arrays/siblings-1211-zero-len-index/nested-elem-gc-deviation
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «machine type and size shapes»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: `var x [0][2]int; return x[three][1]` — gc 0 (and `y := x[three]; return y[1] + 7` a garbage value, `x[three][1] = 5` no panic, by the hunt's runs); the machine `runtime error: index out of range [3] with length 0`. The hunt reports gc panics under `-gcflags='all=-N -l'` and for `[0][1]int` and `[0]struct` (not re-run by this lane). No ledger row yet: `docs/spec-divergence-ledger.md` should carry it if the owner rules it gc's deviation, as L-016 does for BUG-432; reporting upstream is the owner's act.
+
+WHERE: the oracle's side (not traced). The model's side: no site.
+
+## BUG-466 — a FIELD of a PACKAGE-LEVEL struct variable as the target of a statement the unseq grammar admits (`gt.v = k + bump()`, `gt.v += …`, `gw.a, gw.b = k, bump()`) stops `stuck` — «unseq: target operand is not an atom … Expr.global» — where gc runs the program: the classifier admits it, the lowering emits it, the decoder accepts it, the machine has no arm
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: evalorder/siblings-1211-unseq-global-field-target/assign, evalorder/siblings-1211-unseq-global-field-target/compound, evalorder/siblings-1211-unseq-global-field-target/tuple
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «unseq admission»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: `type T struct{ v int }; var gt T; func F() int { gt.v = k + bump(); return gt.v }` — gc 3, the machine `status: stuck`. Through a pointer (`p := &gt; p.v = …`) it runs (row `via-pointer-control`, green); the hunt reports local, receiver and parameter struct fields and global slice, map and deref targets fine, and the comma-ok target form stuck too (not rowed).
+
+WHERE: by the hunt's reading: `tools/nativefrontend/unseq.go:1922-1924` admits (the `isPackageVar` arm of the field-target check); `unseq_lower.go:1592-1624` (`fieldTarget`) emits `field-addr` over `globaladdr`; `GoLean/NativeToIR.lean` ~2063 (`anchorE`) admits `.global _`; `GoLean/GoCore/Machine.lean:2646-2662` (`unseqAtom`) has no `.global` arm. BUG-391 / BUG-426's class (the lowering outruns what is accepted downstream), here past the decoder. The corpus had NO admitted field assignment (the hunt's census: 279 field-assign statements, all legacy).
+
+## BUG-467 — a BOOL or STRING constant paired with a blank target in a multi-assignment the unseq grammar admits (`_, y = true, a[0]+bump()`, `_, y = "s", …`, `y, _ := …, "s"`) fails the WHOLE wire — «expression node `bool` … carries no `type`» — where gc runs the program; BUG-462's sibling (that entry names `ref`/`globaladdr`), an int constant lowers
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: multi-assign/siblings-1211-unseq-blank-const/bool, multi-assign/siblings-1211-unseq-blank-const/string, multi-assign/siblings-1211-unseq-blank-const/define
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «unseq admission»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: `y := 0; a := []int{5}; _, y = true, a[0]+bump(); return y` — gc 7, the machine `status: error` for every function of the package. The int-constant spelling runs (`multi-assign/siblings-1211-unseq-blank-int-const-control`, green).
+
+WHERE: by the hunt's reading: `tools/nativefrontend/emit.go` ~9504-9510 (`emitConstValue`: the `constant.Bool` / `constant.String` arms attach no `type`, the Int arm does) against `GoLean/NativeToIR.lean` ~3003 (`decodeAssign`'s blank-target temp typing, `exprTypeOf`).
+
+## BUG-468 — `walkFormatterBoxing` misses a `fmt.Formatter` boxed inside an ELIDED `&T{…}` element literal (`[]*S{{A: F{}}}`, `map[string]*S{"a": {F{}}}`, `[]*AS{{F{}}}`): gc calls `Format` (`FMT`), the machine `String` (`STR`) — a silent wrong value; BUG-438's sibling at a second hole of the same walk
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: fmt/siblings-1211-formatter-boxing-routes/elided-ptr-slice, fmt/siblings-1211-formatter-boxing-routes/elided-ptr-map, fmt/siblings-1211-formatter-boxing-routes/elided-ptr-array
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «the fmt subset»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: with `F` implementing both `String` (`STR`) and `Format` (`FMT`) and `type S struct{ A any }`: `xs := []*S{{A: F{}}}; return fmt.Sprint(xs[0].A)` — gc `FMT`, the machine `status: ok` with `STR`. The non-elided `&S{A: F{}}` is seen by the walk (the hunt's run).
+
+WHERE: by the hunt's reading: `tools/nativefrontend/fmtdesugar.go` ~747-792 (`compositeElems`) switches on the literal type's underlying type with no pointer arm, and go/types records the elided literal's type as `*T`.
+
+## BUG-469 — `walkFormatterBoxing` misses a boxing whose operand type is a TYPE PARAMETER with a core type (`for _, a = range s` with `s L`, `L ~[]F`; `m[F{}]++` with `m M`, `M ~map[any]int`): gc calls `Format`, the machine `String` — a silent wrong value
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: fmt/siblings-1211-formatter-boxing-routes/type-param-range, fmt/siblings-1211-formatter-boxing-routes/type-param-map-index
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «the fmt subset»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: `func last[L ~[]F](s L) any { var a any; for _, a = range s {}; return a }` then `fmt.Sprint(last([]F{{}}))` — gc `FMT`, the machine `STR`; the map-index form likewise. The hunt expects the send and call-argument arms to share the hole (unreached: other lowering limits refuse those probes first).
+
+WHERE: by the hunt's reading: `tools/nativefrontend/fmtdesugar.go` ~914 (the `IndexExpr` arm) and ~962 (`rangeKeyValueTypes`): the underlying type of a type parameter is its constraint interface, so the Map / Slice assertions fail.
+
+## BUG-470 — a FUNCTION-LOCAL type implementing `fmt.Formatter` never arms the Formatter boxing walk when the package has no package-level implementor: `type L struct{ fmt.Formatter; error }` declared in a function, boxed and printed, renders through `Error` (`x`) where gc calls the nil embedded `Format` and prints `%!v(PANIC=Format method: …)` — a silent wrong value on a contrived program
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: fmt/siblings-1211-formatter-local-implementor/any, fmt/siblings-1211-formatter-local-implementor/error
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «the fmt subset»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: in a function: `type L struct{ fmt.Formatter; error }; var a any = L{nil, E{}}; return fmt.Sprint(a)` — gc `%!v(PANIC=Format method: runtime error: invalid memory address or nil pointer dereference)`, the machine `x`; the same through `var e error = L{…}; fmt.Sprintf("%v", e)`. With a package-level implementor in the package the walk is armed and refuses both by name (seen while rowing).
+
+WHERE: by the hunt's reading: `tools/nativefrontend/fmtdesugar.go` ~655-674 (`checkFormatterDynHole` arms on `scope.Names()` of the package scope only).
+
+## BUG-471 — an interface method call whose receiver is a LOCAL interface variable is read AFTER an argument call that reassigns it, where gc reads it BEFORE when every assignment to the local has one non-pointer concrete type: `var i I = W{1}; h := func() int { i = W{2}; return 0 }; return i.M(h())` answers 2 for gc's 1 — a wrong value with status ok, a singleton set; with nil on either side one of the two panics and the other does not
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: evalorder/siblings-1211-iface-recv-vs-arg-call/local-reassign, evalorder/siblings-1211-iface-recv-vs-arg-call/local-set-nil, evalorder/siblings-1211-iface-recv-vs-arg-call/local-from-nil, evalorder/siblings-1211-iface-recv-vs-arg-call/local-define
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «frontend lowering»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: the program in the title — gc 1 (the hunt: also under `-gcflags=all=-N -l`), the machine 2, `coverage-observations` a singleton. `h` setting `i = nil`: gc 1, the machine a nil-dereference panic. `i` starting nil: gc panics, the machine 2 (the row recovers: gc 7, the machine 2). `x := i.M(h())` likewise. A package-level `i` agrees with gc, which reads it late (row `global-control`, green); the hunt reports a parameter, a pointer-shaped concrete type, two concrete types, a write through `*p`, `s.i.M(h())` and `is[0].M(h())` agreeing too (not rowed). The hunt's inference, not checked in gc's source: gc devirtualises the call to `i.(W).M(h())` and copies the assertion early.
+
+WHERE: interface method calls stay on the legacy path (`tools/nativefrontend/emit.go`, the interface-call receiver); the latitude inventory's receiver sub-axis (`docs/2026-08-11_latitude-inventory.md`, E14) records no known divergence. BUG-311 is the method-VALUE case, BUG-310 the explicit assertion.
+
+## BUG-472 — an ORDINARY call whose callee or receiver operand panics and whose non-call argument panics too raises the CALLEE's panic where gc raises the ARGUMENT's: `fs := []func(int){}; fs[0](1/z)` panics index-out-of-range for gc's divide-by-zero; five more operand shapes — BUG-463's ordinary-call sibling, BUG-312's class at a position neither rows
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: evalorder/siblings-1211-callee-operand-vs-arg-panic/func-slice-index, evalorder/siblings-1211-callee-operand-vs-arg-panic/func-field-nil-pointer, evalorder/siblings-1211-callee-operand-vs-arg-panic/nil-func-pointer, evalorder/siblings-1211-callee-operand-vs-arg-panic/asserted-callee, evalorder/siblings-1211-callee-operand-vs-arg-panic/iface-field-nil-pointer, evalorder/siblings-1211-callee-operand-vs-arg-panic/iface-slice-index
+- Discovered: 2026-12-11, the sibling hunt over the external audit's entries (PR #4), category «frontend lowering»; replayed and rowed the same day by [AGENT] lane `records/audit-siblings-1211` ([USER] direction 2026-12-11: the siblings next).
+
+WHAT: gc `integer divide by zero` on each; the machine: `fs[0](1/z)` index out of range; `var p *S; p.f(1/z)` (func field) and `var pf *func(int); (*pf)(1/z)` nil dereference; `a.(func(int))(1/z)` with `a` holding an int, interface conversion; `p.i.M(1/z)` (interface field through a nil pointer) nil dereference; `is := []I{}; is[10].M(1/z)` index out of range. Under `defer` gc evaluates the callee first and the machine agrees (rows `defer-…-control`, green); the hunt reports concrete receivers, a nil func variable and a plain nil interface agreeing as ordinary calls.
+
+WHERE: by the hunt's reading: the `call-value` arms of `tools/nativefrontend/emit.go` (~9985-10058, ~10678-10710) emit the callee before the arguments, plus the interface-call receiver path.
+
+## BUG-483 — a slice literal whose element TYPE is a pointer type (`[]*S{…}`), nested in a literal that holds calls, is REFUSED by name as a «structural allocation (slice literal) with a potentially-panicking payload (dereference at …)» whose position is the `*` of the TYPE — no expression dereferences anything; the same program with the type spelled through an alias lowers and agrees with gc [native frontend lowering; an over-refusal misnaming its cause; never a wrong answer]
+
+- Status: open (2026-12-11)
+- Pinned-by: differential
+- Cases: slices/siblings-1211-pointer-elem-literal-beside-call/pointer-elem
+- Discovered: 2026-12-11 by the [AGENT] raft upstream-tests lane (branch `evidence/raft-tests-1211`, `docs/2026-12-11_raft-upstream-tests.md` R2, commit bf028723), running upstream raft's own tests on the machine: it blocks TestStorageApplySnapshot and five of nine tests of `log_unstable_test.go`. Numbered and rowed by [AGENT] lane `records/audit-siblings-1211` at that lane's request.
+
+WHAT: `cases := []C{{name: "a", ss: []*S{{a: mk(4)}}}, {name: "b", ss: []*S{{a: mk(5)}}}}` — gc runs it (9); the function is quarantined with the text above at the `*` of `[]*S`. With `type PS = *S` and `[]PS{…}` it lowers and answers 9 (row `alias-control`, green).
+
+WHERE: inferred from the reported position and the alias experiment, not read end to end: the panicking-payload scan appears to take the `*ast.StarExpr` of the literal's type for a dereference (`describeOperandKind`, `tools/nativefrontend/emit.go`).
+
+## BUG-484 — upstream raft's TestScan (2 ms under gc) does NOT FINISH on the machine: cut-down copies at 40, 78, 180 and 310 of its 1 254 sweep steps take 5.4 s, 16.3 s, 69.9 s and 632.7 s — strongly superlinear in the sweep; consistent with BUG-090 (allocation-count-superlinear cost) but NOT diagnosed [semantic core; PERFORMANCE class; no wrong answer]
+
+- Status: open (2026-12-11)
+- Pinned-by: none (a cost case with no verdict: the full test was stopped by hand after 36 minutes; the measurements and the reduction that does finish — AGREE-PASS in 237.9 s — are in `docs/2026-12-11_raft-upstream-tests.md` §4 «TestScan» on branch `evidence/raft-tests-1211`, commit bf028723, with the reproducing commands in its §6)
+- Discovered: 2026-12-11 by the [AGENT] raft upstream-tests lane. Numbered by [AGENT] lane `records/audit-siblings-1211` at that lane's request; not re-measured here.
+
+WHAT: TestScan sweeps 6 page sizes × 209 ranges; the times above were measured by that lane with two other machine runs on the box. A 20-line allocation loop with no raft in it shows the same shape there (20 000 iterations 38 s; 40 000 not finished after 8 CPU-minutes).
+
+WHERE: not diagnosed. Candidates on record: BUG-090, BUG-413, BUG-414 (per-step cost growing with live cells or backing size). If a diagnosis shows it is one of them, fold this entry into that one.

@@ -25,7 +25,14 @@ func irLocalSetNil() int {
 	h := func() int { i = nil; return 0 }
 	return i.M(h())
 }
-func irLocalFromNil() int {
+// gc reads the nil receiver first and panics; the subject recovers and
+// answers 7 (a recovered sentinel, so the red is a value mismatch).
+func irLocalFromNil() (r int) {
+	defer func() {
+		if recover() != nil {
+			r = 7
+		}
+	}()
 	var i irI
 	h := func() int { i = irW{2}; return 0 }
 	return i.M(h())

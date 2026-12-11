@@ -47,3 +47,5 @@ decoder-unseq-allocation-type	error	unseq: allocation '
 decoder-unseq-local-atom-annotation	error	disagrees with its declaration
 decoder-unseq-boxes-non-atom	error	boxes a non-atom
 decoder-node-no-type	error	carries no `type`
+cap-nil-pointer-operand	unsupported	cap for non-array/slice value GoLean.GoValue.nil
+unseq-target-not-atom	stuck	unseq: target operand is not an atom

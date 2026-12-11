@@ -1,5 +1,12 @@
 # GoLean native-frontend full-corpus differential baseline
-# cases: 7818 (7424 PASS / 394 FAIL)
+# cases: 7901 (7436 PASS / 465 FAIL)
+# re-pinned: 2026-12-11 [AGENT], lane records/audit-siblings-1211 (cut from records/pr4-audit-bugs-1211 at b0771c62) — the SIBLING rows of the
+#   external audit's entries ([USER] direction 2026-12-11: work the siblings next): 83 rows ADDED under */siblings-1211-*, 71 born FAIL (each
+#   on a Cases line of docs/BUGS.md: the new BUG-464..472 and 483, and the widened BUG-433, 435, 436, 437, 439, 446, 454, 455, 463) and 12
+#   born PASS (the controls); NOTHING ELSE MOVED: 7818 -> 7901, PASS 7424 + 12 = 7436, FAIL 394 + 71 = 465. The 71 by stage: 39 differential,
+#   25 lean-observation, 4 confluent, 3 frontend-export. PINNED FROM A RUN OF THE 83 ROWS ONLY (scripts/coverage run on the lane worktree);
+#   THE FULL scripts/ci --diff RUN IS OWED and this note is to be completed with its figures before any merge ask — held until
+#   records/pr4-audit-bugs-1211 is on main. Two rows appended to scripts/machine-causes.tsv; no cause key unclassified.
 # re-pinned: 2026-12-11 [AGENT], lane records/pr4-audit-bugs-1211 (base 69437e4a, main's tip) — the external audit's entries ROWED ([USER]
 #   direction 2026-12-11: reproducers in the corpus before the entries land): 20 rows ADDED, all born FAIL, each on its entry's Cases line in
 #   docs/BUGS.md (BUG-433..463, the nineteen entries a differential row can pin); NOTHING ELSE MOVED: 7798 -> 7818 rows, PASS 7424 unchanged,
@@ -13938,3 +13945,86 @@ FAIL	multi-assign/audit-1208-unseq-blank-addr	lean-observation	error:decoder-nod
 FAIL	race/audit-1208-prespawn-buffered	confluent	-
 FAIL	slices/audit-1208-append-nil-spread	lean-observation	stuck:nil-slice-operand
 FAIL	slices/audit-1208-makeslice-zero-size-huge	lean-observation	unsupported:slice-cap-budget
+FAIL	arrays/siblings-1211-nil-named-array-pointer/cap-generic-array	lean-observation	unsupported:cap-nil-pointer-operand
+FAIL	arrays/siblings-1211-nil-named-array-pointer/len-alias-pointer	lean-observation	unsupported:len-nil-pointer-operand
+FAIL	arrays/siblings-1211-nil-named-array-pointer/len-defined-of-defined	lean-observation	unsupported:len-nil-pointer-operand
+FAIL	arrays/siblings-1211-nil-named-array-pointer/len-defined-pointer	lean-observation	unsupported:len-nil-pointer-operand
+FAIL	arrays/siblings-1211-nil-named-array-pointer/len-field-of-call	lean-observation	unsupported:len-nil-pointer-operand
+FAIL	arrays/siblings-1211-nil-named-array-pointer/len-recv-operand	lean-observation	unsupported:len-nil-pointer-operand
+PASS	arrays/siblings-1211-nil-named-array-pointer/len-unnamed-control	-	-
+FAIL	arrays/siblings-1211-nil-named-array-pointer/slice-default-high	lean-observation	unsupported:len-nil-pointer-operand
+PASS	arrays/siblings-1211-nil-named-array-pointer/slice-explicit-high-control	-	-
+FAIL	arrays/siblings-1211-nil-named-array-pointer/slice-low-only	lean-observation	unsupported:len-nil-pointer-operand
+FAIL	arrays/siblings-1211-zero-len-index/incdec-field	differential	-
+FAIL	arrays/siblings-1211-zero-len-index/nested-elem-gc-deviation	lean-observation	panic:machine-panic
+FAIL	arrays/siblings-1211-zero-len-index/read-local	differential	-
+FAIL	arrays/siblings-1211-zero-len-index/read-negative	differential	-
+FAIL	arrays/siblings-1211-zero-len-index/read-via-pointer	differential	-
+FAIL	arrays/siblings-1211-zero-len-index/store-local	differential	-
+PASS	arrays/siblings-1211-zero-len-index/store-via-pointer	-	-
+FAIL	channels/siblings-1211-unseq-directional-targets/deref-target	lean-observation	error:decoder-unseq-local-atom-annotation
+FAIL	channels/siblings-1211-unseq-directional-targets/field-target	lean-observation	error:decoder-unseq-local-atom-annotation
+FAIL	channels/siblings-1211-unseq-directional-targets/map-key-call	lean-observation	error:decoder-unseq-local-atom-annotation
+FAIL	channels/siblings-1211-unseq-directional-targets/param-source	lean-observation	error:decoder-unseq-local-atom-annotation
+FAIL	control-flow/siblings-1211-goto-decl-forms/addr-literal	lean-observation	panic:machine-panic
+FAIL	control-flow/siblings-1211-goto-decl-forms/append	lean-observation	panic:machine-panic
+FAIL	control-flow/siblings-1211-goto-decl-forms/comma-ok-map	differential	-
+FAIL	control-flow/siblings-1211-goto-decl-forms/comma-ok-recv	differential	-
+PASS	control-flow/siblings-1211-goto-decl-forms/const-control	-	-
+FAIL	control-flow/siblings-1211-goto-decl-forms/func-literal	differential	-
+FAIL	control-flow/siblings-1211-goto-decl-forms/min	differential	-
+FAIL	control-flow/siblings-1211-goto-decl-forms/short-circuit	differential	-
+FAIL	control-flow/siblings-1211-goto-decl-forms/slice-literal	lean-observation	panic:machine-panic
+FAIL	control-flow/siblings-1211-goto-decl-forms/tuple-define	differential	-
+FAIL	control-flow/siblings-1211-goto-decl-forms/var-recv	differential	-
+FAIL	defer/siblings-1211-nil-iface-arg-kinds/assert-arg	differential	-
+FAIL	defer/siblings-1211-nil-iface-arg-kinds/embedded	differential	-
+FAIL	defer/siblings-1211-nil-iface-arg-kinds/index-arg	differential	-
+FAIL	evalorder/siblings-1211-callee-operand-vs-arg-panic/asserted-callee	differential	-
+PASS	evalorder/siblings-1211-callee-operand-vs-arg-panic/defer-func-field-nil-pointer-control	-	-
+PASS	evalorder/siblings-1211-callee-operand-vs-arg-panic/defer-func-slice-index-control	-	-
+FAIL	evalorder/siblings-1211-callee-operand-vs-arg-panic/func-field-nil-pointer	differential	-
+FAIL	evalorder/siblings-1211-callee-operand-vs-arg-panic/func-slice-index	differential	-
+FAIL	evalorder/siblings-1211-callee-operand-vs-arg-panic/iface-field-nil-pointer	differential	-
+FAIL	evalorder/siblings-1211-callee-operand-vs-arg-panic/iface-slice-index	differential	-
+FAIL	evalorder/siblings-1211-callee-operand-vs-arg-panic/nil-func-pointer	differential	-
+PASS	evalorder/siblings-1211-iface-recv-vs-arg-call/global-control	-	-
+FAIL	evalorder/siblings-1211-iface-recv-vs-arg-call/local-define	differential	-
+FAIL	evalorder/siblings-1211-iface-recv-vs-arg-call/local-from-nil	differential	-
+FAIL	evalorder/siblings-1211-iface-recv-vs-arg-call/local-reassign	differential	-
+FAIL	evalorder/siblings-1211-iface-recv-vs-arg-call/local-set-nil	lean-observation	panic:machine-panic
+FAIL	evalorder/siblings-1211-unseq-global-field-target/assign	lean-observation	stuck:unseq-target-not-atom
+FAIL	evalorder/siblings-1211-unseq-global-field-target/compound	lean-observation	stuck:unseq-target-not-atom
+FAIL	evalorder/siblings-1211-unseq-global-field-target/tuple	lean-observation	stuck:unseq-target-not-atom
+PASS	evalorder/siblings-1211-unseq-global-field-target/via-pointer-control	-	-
+FAIL	fmt/siblings-1211-formatter-boxing-routes/elided-ptr-array	differential	-
+FAIL	fmt/siblings-1211-formatter-boxing-routes/elided-ptr-map	differential	-
+FAIL	fmt/siblings-1211-formatter-boxing-routes/elided-ptr-slice	differential	-
+FAIL	fmt/siblings-1211-formatter-boxing-routes/type-param-map-index	differential	-
+FAIL	fmt/siblings-1211-formatter-boxing-routes/type-param-range	differential	-
+FAIL	fmt/siblings-1211-formatter-local-implementor/any	differential	-
+FAIL	fmt/siblings-1211-formatter-local-implementor/error	differential	-
+FAIL	fmt/siblings-1211-fprint-method-routes/bytes-buffer	differential	-
+FAIL	fmt/siblings-1211-fprint-method-routes/error-kind	differential	-
+FAIL	fmt/siblings-1211-fprint-method-routes/generic-body	differential	-
+FAIL	fmt/siblings-1211-nil-receiver-panicking-method/error-v	differential	-
+FAIL	fmt/siblings-1211-nil-receiver-panicking-method/error-verbs	differential	-
+FAIL	fmt/siblings-1211-nil-receiver-panicking-method/errorf	differential	-
+FAIL	fmt/siblings-1211-nil-receiver-panicking-method/stringer-sprint	differential	-
+FAIL	generics/siblings-1211-method-expr-in-body/deferred	frontend-export	FR-3/method-expr-deref
+FAIL	generics/siblings-1211-method-expr-in-body/direct-call	frontend-export	FR-3/method-expr-deref
+PASS	generics/siblings-1211-method-expr-in-body/value-receiver-control	-	-
+FAIL	multi-assign/siblings-1211-unseq-blank-const/bool	lean-observation	error:decoder-node-no-type
+FAIL	multi-assign/siblings-1211-unseq-blank-const/define	lean-observation	error:decoder-node-no-type
+FAIL	multi-assign/siblings-1211-unseq-blank-const/string	lean-observation	error:decoder-node-no-type
+PASS	multi-assign/siblings-1211-unseq-blank-int-const-control	-	-
+FAIL	race/siblings-1211-prespawn-buffered/cap3	confluent	-
+PASS	race/siblings-1211-prespawn-buffered/emptied-control	confluent	-
+FAIL	race/siblings-1211-prespawn-buffered/select-send	confluent	-
+FAIL	race/siblings-1211-prespawn-buffered/semaphore-prefilled	confluent	-
+FAIL	race/siblings-1211-prespawn-init-send	confluent	-
+FAIL	slices/siblings-1211-makeslice-zero-size-operands/len-big-cap-small	differential	-
+FAIL	slices/siblings-1211-makeslice-zero-size-operands/len-small-cap-big	lean-observation	unsupported:slice-cap-budget
+FAIL	slices/siblings-1211-makeslice-zero-size-operands/zero-len-array-elem	lean-observation	unsupported:slice-cap-budget
+PASS	slices/siblings-1211-pointer-elem-literal-beside-call/alias-control	-	-
+FAIL	slices/siblings-1211-pointer-elem-literal-beside-call/pointer-elem	frontend-export	FR-28/alloc-payload-panic-order

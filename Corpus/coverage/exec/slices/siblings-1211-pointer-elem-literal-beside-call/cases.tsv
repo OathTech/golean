@@ -1,0 +1,3 @@
+# id	subject	args	expected_status	expected_reason	features
+pointer-elem	plPointerElem	-	ok	-	slices,literals,pointers,structs,calls,evaluation_order,nested
+alias-control	plAliasControl	-	ok	-	slices,literals,pointers,structs,calls,evaluation_order,nested,aliases
