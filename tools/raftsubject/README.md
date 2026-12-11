@@ -45,6 +45,24 @@ The ruling these implement, and every delta they introduce, are recorded in
 module cache. None is capped, so none should be pointed at anything but this
 small tree.
 
+## Recorded runs
+
+- **2026-12-11, `main` = `69437e4a`** ([AGENT] lane evidence/raft-replay-1211; reproduce with
+  `tools/raftsubject/tracereplay.py` after building `artifacts/nativefrontend` and `golean`):
+  28 traces, 558 blocks, 354 in supported prefixes (63.4%). OK tier 206/206. Rendered tier
+  148/148 byte-for-byte against upstream's recorded output (ready dumps 70, pure log lines 35,
+  raft-state tables 14, status tables 10, raft-log dumps 9, message describe lines 8, other 2).
+  Machine tier **27/27** replayed traces byte-for-byte equal to `go run` (one trace,
+  `async_storage_writes`, has an empty supported prefix). `probe_and_replicate` 74/74 blocks —
+  the trace still in flight after nine interpreter-hours at the 2026-08-22 record. Wall time
+  1030 s, on a larger machine than the August runs, so the speed-up is not all the
+  interpreter's. Unsupported stop points unchanged: `tick-election`,
+  `set-randomized-election-timeout`, `compact`, `send-snapshot`, `transfer-leadership`,
+  `forget-leader`, `report-unreachable`, `add-nodes async-storage-writes`, `add-nodes read-only`.
+  The bound stated in `docs/raft-w42-log.md` item 4 stands: the machine tier is
+  oracle-symmetric (it cannot see a bug in the replay mirror); only the rendered tier compares
+  against something external.
+
 ## Known issues
 
 - `runprobe.py` with NO arguments runs `rawnode-probe-main.go`, which has failed on the `go run` leg since D-12 (the default logger is a bare `&DefaultLogger{}`, so `DefaultLogger.Infof` dereferences a nil `*log.Logger`): the probe installs no logger. It is the logger-teeth situation, not a machine disagreement. Use a twin main (each header gives its command line); `scripts/check-raft-twin` runs the eight deterministic ones under both oracles at every merge. Found 2026-12-03, [AGENT] lane gate/raft-twin-1203; the default is left as it is.
