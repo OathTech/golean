@@ -2581,94 +2581,6 @@ func (e *emitter) emitLabeled(st *ast.LabeledStmt) (any, error) {
 	}
 }
 
-// degradeGotoTarget rewrites a "declare" wire target of a SOURCE-level
-// name to a plain "var" target: under the goto restructuring the cell is
-// pre-declared by the hoist, and re-executing the statement (a backward
-// jump) re-assigns it. Lowering temps ($-prefixed) keep their declares —
-// they are declared and consumed within one statement's lowering, inside
-// one sweep.
-func degradeGotoTarget(t any) any {
-	m, ok := t.(map[string]any)
-	if !ok {
-		return t
-	}
-	if m["target"] == "declare" {
-		if id, ok := m["id"].(string); ok && !strings.HasPrefix(id, "$") {
-			return map[string]any{"target": "var", "id": id, "local": m["local"]}
-		}
-	}
-	return t
-}
-
-// degradeGotoDeclares post-processes a segment's top-level wire nodes:
-// source declarations become assignments to the hoisted cells ("var"
-// nodes turn into default/init assignments; declare targets in
-// assign/type-assert/make/append/... nodes become var targets). Only the
-// TOP level is touched — deeper blocks re-execute wholesale with their
-// own scopes, which is Go's re-declaration semantics.
-func degradeGotoDeclares(stmts []any) []any {
-	out := make([]any, 0, len(stmts))
-	for _, s := range stmts {
-		m, ok := s.(map[string]any)
-		if !ok {
-			out = append(out, s)
-			continue
-		}
-		if m["stmt"] == "var" {
-			decls, _ := m["decls"].([]any)
-			conv := []any{}
-			for _, d := range decls {
-				dm, ok := d.(map[string]any)
-				if !ok {
-					continue
-				}
-				id, _ := dm["id"].(string)
-				if id == "_" {
-					// Blank decl: no cell exists (the hoist collector
-					// skips blanks — there is no variable), but the
-					// initializer must still run each sweep. Keep the
-					// DECLARATION, scoped to this conversion block,
-					// which re-executes wholesale per sweep — the
-					// non-goto blank path's observable semantics.
-					// (Audit-response 2026-08-04, F4: degrading to an
-					// assignment produced an UNBOUND `_` — machine
-					// stuck instead of a boundary refusal.)
-					conv = append(conv, map[string]any{"stmt": "var",
-						"decls": []any{d}})
-					continue
-				}
-				rhs := dm["init"]
-				if rhs == nil {
-					// `var x T` re-executed resets to the zero value (Go:
-					// a fresh variable).
-					rhs = map[string]any{"expr": "default", "type": dm["type"]}
-				}
-				lhsVar := map[string]any{"target": "var", "id": id}
-				if l, ok := dm["local"]; ok {
-					lhsVar["local"] = l
-				}
-				conv = append(conv, map[string]any{"stmt": "assign",
-					"lhs": []any{lhsVar},
-					"rhs": []any{rhs}})
-			}
-			out = append(out, map[string]any{"stmt": "block", "body": conv})
-			continue
-		}
-		for _, key := range []string{"target", "okTarget"} {
-			if t, has := m[key]; has {
-				m[key] = degradeGotoTarget(t)
-			}
-		}
-		if lhs, ok := m["lhs"].([]any); ok {
-			for i := range lhs {
-				lhs[i] = degradeGotoTarget(lhs[i])
-			}
-		}
-		out = append(out, m)
-	}
-	return out
-}
-
 // addrEscapeRoot unwraps an expression whose ADDRESS is being taken
 // (explicitly by `&`, or implicitly by slicing an array or by a
 // pointer-receiver method's receiver) to the storage root: parens,
@@ -3021,6 +2933,10 @@ func (e *emitter) emitGotoBody(b *ast.BlockStmt) (map[string]any, error) {
 	savedSeg, savedPC, savedLoop := e.gotoSeg, e.gotoPC, e.gotoLoop
 	e.gotoSeg, e.gotoPC, e.gotoLoop = segIdx, pcVar, loopLabel
 	dispatch := []any{}
+	hoistedNames := map[string]bool{}
+	for _, hv := range hoisted {
+		hoistedNames[hv.name] = true
+	}
 	var segErr error
 	for i, seg := range segs {
 		stmts, err := e.emitStmtList(seg.stmts)
@@ -3028,7 +2944,11 @@ func (e *emitter) emitGotoBody(b *ast.BlockStmt) (map[string]any, error) {
 			segErr = err
 			break
 		}
-		stmts = degradeGotoDeclares(stmts)
+		stmts, err = degradeGotoDeclares(stmts, hoistedNames)
+		if err != nil {
+			segErr = err
+			break
+		}
 		guard := map[string]any{"expr": "binary", "op": "<=",
 			"x": map[string]any{"expr": "ident", "name": pcVar, "type": intTy},
 			"y": map[string]any{"expr": "int", "value": itoa(i), "type": intTy}}
