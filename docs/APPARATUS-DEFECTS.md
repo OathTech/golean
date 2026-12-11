@@ -352,6 +352,7 @@ WHAT: the CLI's contract is exit 0 iff status `ok`, 1 for any other status, noth
 ## BUG-169 — the observation COMPARATOR (`golean observation-eq`) accepts AMBIGUOUS or MALFORMED JSON and IMPOSSIBLE byte values: duplicate `status`/`output` keys collapse to one (`Lean.Json.parse` keeps the last), an unpaired surrogate escape is normalized to U+FFFD and compared equal, and a string observation accepts `bytes:[256]` — the exposed comparison protocol is less strict than it advertises, so a lossy or forged observation can compare equal [apparatus; byte transparency at the readout; OPEN; deep-clean review 2026-10-26 DC07 / frontend FE-02 and robustness, punch list P08 (route the observation text through the strict parser and validate the value domains); late entry 2026-10-27, the review's F6]
 
 - Status: open (late entry 2026-10-27 — a known apparatus fail-open with no entry, assigned to no lane; entered so the byte-transparency shape holds its open instance beside BUG-105 and BUG-138, [AGENT] lane `records/defect-shapes-1027`)
+- Re-confirmed: 2026-12-08 by the external audit at `5f46f193` (PR #4, where it was proposed as a new entry BUG-451; that number is left unused, the finding being this entry's) and replayed 2026-12-11 on main `69437e4a` ([AGENT] lane `records/pr4-audit-bugs-1211`): `observation-eq` exits 0 on `\uD800` against `\uD801`, on a duplicate `output` key and on `"bytes":[999999]`; the audit adds that `decodeObservation` (`GoLean/CLI.lean:983-985`) calls `Lean.Json.parse`, so its exponent bounds are bypassed too, and that `decodeGoValueObservation` (`:933-939`) is the unchecked byte decoder.
 - Pinned-by: none (apparatus; no corpus row — neither reviewer claims the Go observer produces these values today; the finding is the protocol's advertised strictness. The pins when fixed: duplicate-key, unpaired-surrogate and `bytes:[256]` inputs refuse by name through `observation-eq` and the harness's comparison path — the BUG-110 mutant style, in `scripts/check-wire-boundary`.)
 - Discovered: `docs/2026-10-26_deep-clean-release-pass.md` DC06–DC07 («admission and observation decoding are too permissive»), 2026-10-26; punch list P08.
 - Neighbourhood: none — outside the campaign's step-2 sweep since the move (2026-10-27; was «to be swept in step 2, shape S27», whose remaining members are the wire's and the readout's own channels); the pins named above stand
@@ -393,3 +394,91 @@ WHAT: the production wire is parsed strictly since BUG-110 (`GoLean.StrictJson.p
 - Pinned-by: none (apparatus: `coverage-observations --engine dedup --expect-status ok --work-cap <W>` on the subjects `mutexPoll` and `selectDefaultPoll` of `Corpus/coverage/exec/goroutines/sweep-s15-backedges/main.go`, exported alone with `--subject`; measured under `capped -m 8G` with `/usr/bin/time`: `mutexPoll` W = 20 M / 6 M / 2 M / 800 k → exit 137 at 8.43 GB in 4.2 s, W = 200 k → «dedup engine: dedup work budget exceeded (97102 nodes, 102900 edges, 5799 hits, 61203 hashes, maxBucket 7) — raise the row's work cap» at 670 MB in 0.6 s; `selectDefaultPoll` W = 2 M → exit 137 at 8.43 GB in 4.6 s, W = 200 k → the same refusal at 649 MB; `spinningChild` (`for {}`) and `lenPoll` W = 2 M → the certified singletons {1} and {7} in 0.07 s at 75 MB. The DFS engine on `mutexPoll` exceeds a 4 M work cap by name (2.88 M steps + 1.12 M probes, 2 m 41 s); `selectDefaultPoll` and `lenPoll` are rowed under DFS with `iters=5`)
 - Discovered: 2026-11-07 by the S15 sweep (cell B16, the mutex poller, on BUG-152's Neighbourhood line) while trying to certify the cell's set: the lane's second session had started a dedup retry at 20 M work units that the box's stop cut; the third measured the kill at every cap from 800 k up and the named refusal at 200 k.
 - Neighbourhood: none — an apparatus defect outside the campaign's sweep. The class: a loop whose every iteration completes a registry op (the select entry's default take; `Lock`/`Unlock`) gives a state graph the engine does not close within its budget (97 k nodes and growing at 200 k work units, where the registry-free `for {}` and the `len(ch)` poll fold back onto a few nodes), and the engine holds a copy of every node: about 6.9 KB per node at 200 k units and 8.4 GB before 800 k. A cap above a few hundred thousand units on such a cell is therefore a kill under `capped` and a runaway without one — a non-verdict, never a false certificate (the checker-accepted certificate is produced only on a closed graph). The row's alternative is the DFS engine with `iters=` (the pollers' rows), which the dedup engine refuses by design (`--allow-nonterm-iters`). FIX SHAPE (not this lane's): a node or memory budget the engine refuses on by name before the cap, sized against the box's limit, and the stats line printed on the way out.
+
+## BUG-448 — `initLoop` and `initDFS` omit `.blockedSync`, causing `choice-trace` `driverAgreement` `MISMATCH` (`fuel-out` vs `deadlock`) at the exact fuel boundary
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean choice-trace --fuel 12` / `coverage-observations --fuel 12` against `native-json-run --fuel 12`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: On a package whose `init()` deadlocks on `sync.Mutex` (`mu.Lock(); mu.Lock()`), at `--fuel 12` `native-json-run` returns `status: deadlock`, while `choice-trace` returns `status: fuel-out` with `MISMATCH: engine/enumerator observation mismatch` and `coverage-observations` reports `per-path fuel exhausted in package init`.
+
+WHERE: `GoLean/ChoiceTrace.lean:821-827` (`initLoop`) and `GoLean/CLI.lean:2449-2460` (`initDFS`) match `.blockedSend`, `.blockedRecv`, `.blockedSelect`, omitting `.blockedSync`.
+
+## BUG-452 — `coverage-observations --engine dedup` emits duplicate observation lines on `+NaN` vs `-NaN` (`observations=2`, `certified=checkCert`)
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations --engine dedup`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: Two goroutines sending `+NaN` and `-NaN` to a buffered channel produce two identical `{"bits":9221120237041090560,"kind":"float64","tag":"float"}` lines under `--engine dedup` with `observations=2 ... certified=checkCert`.
+
+WHERE: `GoLean/EnumDedup.lean:225` (`recordMember` deduplicates via raw-bit `Obs.eqb`) vs. `GoLean/CLI.lean:2626-2629` (`runDedupObservations` maps `canonFloatObsBits` without re-deduplicating).
+
+## BUG-456 — `Seed.lean` admits `uintptr` via defined/struct types (`type U uintptr`), emitting an `ok` observation JSON that `observation-eq` rejects
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run --seed` + `golean observation-eq`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: With `type U uintptr` and seed `{"schema":"golean-seed-v1","cells":[{"type":"U","value":42}]}`, `native-json-run` succeeds and emits `"seed":[{"kind":"uintptr","tag":"int","value":42}]`, which `golean observation-eq` itself rejects (`exit=2`, `unknown integer kind "uintptr"`).
+
+WHERE: `GoLean/GoCore/Seed.lean:94-99, 164-170` (`seedIntFits`, `resolveSeedValue`) vs. `GoLean/SeedFile.lean:109` and `GoLean/CLI.lean:910`.
+
+## BUG-457 — `NativeToIR.decodeMethod` omits the C4 stray-pending-declaration check (`pending.isEmpty`)
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via forged `golean-native-v3` wire fed to `golean native-json-run`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: A forged wire whose method `"body"` is a bare multi-value `"return"` (not wrapped in `"block"`) passes `decodeProgram` and `checkLocalsOk`, then hits `status: stuck` (`"unbound GoCore variable address: 3"`) at runtime.
+
+WHERE: `GoLean/NativeToIR.lean:3784-3795` (`decodeMethod` omits `decodeFunc`'s `:3696-3698` check).
+
+## BUG-458 — `NativeToIR.decodeStmt` `"incdec"` silently defaults unknown `op` (e.g. `"--"`) to `+`, and `"incdec"`/`"compound-assign"` ignore `"declare"` targets
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via forged `golean-native-v3` wire fed to `golean native-json-run`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: A wire `"incdec"` statement with `"op": "--"` silently lowers to `x = x + 1` (returning `11` from `x := 10`) instead of failing closed.
+
+WHERE: `GoLean/NativeToIR.lean:2195-2224` (`if op == "-" then Expr.sub ... else Expr.add ...`).
+
+## BUG-459 — `NativeToIR.decodeExpr` `"array-lit"` bypasses `arrayLenBudget` and `arrayFootprintBudget`
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via forged `golean-native-v3` wire fed to `golean native-json-run`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: A forged wire expression `{"expr":"array-lit","length":100000000,"elem":{"kind":"int","int":"uint8"},"elems":[]}` (with `"type"` omitted) passes `decodeProgram`, bypassing both `arrayLenBudget` (`1 <<< 16`) and `arrayFootprintBudget` (`1 <<< 24`). What the 2026-12-11 re-check measured is the decode ACCEPTING the node; the forged wire then stopped `stuck` (`array value length mismatch: expected 2, got 100000000`) at the declared target, so no materialization of the oversized array was observed.
+
+WHERE: `GoLean/NativeToIR.lean:1047-1057` (`decodeExpr` `"array-lit"` arm).
+
+## BUG-460 — `CLI.parseJsonInt` uses unbounded `Lean.Json.parse`, accepting scientific notation and allowing OOM/hang on huge exponents
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run --fuel 1e2`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: `golean native-json-run --fuel 1e2` is accepted as `100` (disagreeing with `choice-trace`), and `--arg-int 1e10000000` forces `Lean.Json.Parser.num` to materialize `10^10000000`.
+
+WHERE: `GoLean/CLI.lean:317-324` (`parseJsonInt`, `parseJsonNat`).
+
+## BUG-461 — `poolDFS` and `EnumDedup.nodeObs` misclassify malformed parked goroutines as deadlock when `mainOutcome? = none`
+
+- Status: open (2026-12-08; proposed for the fidelity index by the external audit's PR #4, entered here 2026-12-11 by [AGENT] lane `records/pr4-audit-bugs-1211` under the index's class boundary — an apparatus defect: the CLI, the enumeration drivers, the seed readback, or the decoder on a wire the frontend does not produce, BUG-110's class)
+- Pinned-by: none (audit 2026-12-08 at 5f46f193; code-verified in `CLI.lean:2321-2322` and `EnumDedup.lean:202-203`)
+- Discovered: 2026-12-08 (external audit at `5f46f193`).
+- Neighbourhood: none — an apparatus defect outside the campaign\'s sweep.
+
+WHAT: When `mainOutcome? = none` and `runnableIdxs` is empty, `poolDFS` and `EnumDedup.nodeObs` unconditionally throw `"deadlock"` instead of calling `deadlockStop` (unlike `enumPoolRun` at `CLI.lean:1894` and `ChoiceTrace.poolLoop` at `ChoiceTrace.lean:789`), masking a malformed parked goroutine's named refusal.
+
+WHERE: `GoLean/CLI.lean:2321-2322` (`poolDFS`) and `GoLean/EnumDedup.lean:202-203` (`nodeObs`). Both sites still stop with an error naming a deadlock, so the effect is a misnamed cause, never a member reported in place of the refusal (code reading only, 2026-12-11).

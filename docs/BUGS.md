@@ -12737,15 +12737,15 @@ WHAT: `var a any = 1; sink(g == a, bump())` — real Go returns `false`; GoLean 
 
 WHERE: `tools/nativefrontend/unseq.go:853-861` checks only `v.X` (not `v.Y`) for `*types.Interface`, and `tools/nativefrontend/unseq_lower.go:345-365` emits `binary ==` with concrete `operandType` and unboxed `v.X`.
 
-## BUG-444 — `println(s, bump())` with a named struct admitted into `unseq`, accepting illegal Go and hitting `stuck`
+## BUG-444 — `println(s, bump())` with a named struct read from a package-level variable or through a pointer dereference admitted into `unseq`, accepting illegal Go and hitting `stuck`
 
 - Status: open
 - Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run` against `go run`, not yet rowed in `baselines/native-full.tsv`)
 - Discovered: 2026-12-08 (external audit at `5f46f193`).
 
-WHAT: `type S struct{ X int }; println(s, bump())` — real Go refuses to compile (`illegal types for operand: println`); GoLean exports a wire and hits `status: stuck` (`"print of an operand gc's print does not accept: GoLean.GoValue.struct ..."`).
+WHAT: `type S struct{ X int }; var s S` at package level, then `println(s, bump())` (also `println(*p, bump())`, and the same statement under `defer` or in a func literal) — real Go refuses to compile (`illegal types for operand: print`); GoLean exports a wire and hits `status: stuck` (`"print of an operand gc's print does not accept: GoLean.GoValue.struct ..."`).
 
-WHERE: `tools/nativefrontend/unseq.go:2127-2144` (`unseqClassify` `*ast.ExprStmt` `print`/`println`) admits any `unseqTypeOK` non-interface operand, bypassing `emitPrintStmt`'s BUG-430 compile-time rejection.
+WHERE: `tools/nativefrontend/unseq.go:2127-2144` (`unseqClassify` `*ast.ExprStmt` `print`/`println`) admits any `unseqTypeOK` non-interface operand, bypassing `emitPrintStmt`'s BUG-430 compile-time rejection. A struct operand that is a local variable, a call result, an element or a conversion is refused at export with gc's own text (BUG-430's rejection); only the package-level and dereference operands reach the sweep (re-checked 2026-12-11 on main `69437e4a`, [AGENT] lane `records/pr4-audit-bugs-1211`).
 
 ## BUG-445 — boxing `&x` into `any` inside an admitted `unseq` sweep exports a wire that `NativeToIR.lean` rejects (`boxes a non-atom`)
 
@@ -12777,16 +12777,6 @@ WHAT: `type A [4]int; s := []int{1, 2}; _ = (*A)(s)` inside `defer`/`recover` �
 
 WHERE: `GoLean/GoCore/Ops.lean:3750-3755` (`convertValueToTy`) matches `.ok (.plain (.pointer (.array n _)))` without resolving `.defined` under `.pointer`.
 
-## BUG-448 — `initLoop` and `initDFS` omit `.blockedSync`, causing `choice-trace` `driverAgreement` `MISMATCH` (`fuel-out` vs `deadlock`) at the exact fuel boundary
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean choice-trace --fuel 12` / `coverage-observations --fuel 12` against `native-json-run --fuel 12`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: On a package whose `init()` deadlocks on `sync.Mutex` (`mu.Lock(); mu.Lock()`), at `--fuel 12` `native-json-run` returns `status: deadlock`, while `choice-trace` returns `status: fuel-out` with `MISMATCH: engine/enumerator observation mismatch` and `coverage-observations` reports `per-path fuel exhausted in package init`.
-
-WHERE: `GoLean/ChoiceTrace.lean:821-827` (`initLoop`) and `GoLean/CLI.lean:2449-2460` (`initDFS`) match `.blockedSend`, `.blockedRecv`, `.blockedSelect`, omitting `.blockedSync`.
-
 ## BUG-449 — `append(s, nil...)` goes `stuck` at runtime (`expected slice value, got GoValue.nil`)
 
 - Status: open
@@ -12806,26 +12796,6 @@ WHERE: `tools/nativefrontend/emit.go:11820-11829, 11864-11871` (`emitAppend`) an
 WHAT: `type Box struct{ V any }; (b1 == b2) == (t[k] == 0)` with uncomparable slices in `b1`/`b2` and out-of-range `k` — `unseq` does not fire (`unseq count = 0`), so `coverage-observations` reports only 1 panic (`comparing uncomparable type []int`) and misses the second spec-permitted panic (`index out of range`).
 
 WHERE: `tools/nativefrontend/unseq.go:857-870, 1367-1386` (`unseqExpr`, `unseqBinaryMayFail`).
-
-## BUG-451 — `observation-eq` / `decodeObservation` uses non-strict `Lean.Json.parse` and omits `< 256` bounds checks on `"string"` `"bytes"`
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean observation-eq`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: `golean observation-eq` accepts malformed JSON with unpaired UTF-16 surrogates (`\uD800` vs `\uD801` exits `0` as equal), silently collapses duplicate object keys, bypasses exponent bounds, and accepts `"string"` `"bytes"` entries `≥ 256` (e.g. `[999999]`).
-
-WHERE: `GoLean/CLI.lean:983-985` (`decodeObservation` calling `Lean.Json.parse` instead of `GoLean.StrictJson.parse`) and `GoLean/CLI.lean:933-939` (`decodeGoValueObservation`).
-
-## BUG-452 — `coverage-observations --engine dedup` emits duplicate observation lines on `+NaN` vs `-NaN` (`observations=2`, `certified=checkCert`)
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean coverage-observations --engine dedup`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: Two goroutines sending `+NaN` and `-NaN` to a buffered channel produce two identical `{"bits":9221120237041090560,"kind":"float64","tag":"float"}` lines under `--engine dedup` with `observations=2 ... certified=checkCert`.
-
-WHERE: `GoLean/EnumDedup.lean:225` (`recordMember` deduplicates via raw-bit `Obs.eqb`) vs. `GoLean/CLI.lean:2626-2629` (`runDedupObservations` maps `canonFloatObsBits` without re-deduplicating).
 
 ## BUG-453 — `make(<-chan T, ...)` / `make(chan<- T, ...)` inside an admitted `unseq` sweep fails whole-wire decode
 
@@ -12856,66 +12826,6 @@ WHERE: `tools/nativefrontend/unseq_lower.go:188-208, 1793-1805` (`ensureCell` ov
 WHAT: `func callME[T Getter](x T) int { fn := T.Get; return fn(x) }` instantiated with `*S` (where `func (s *S) Get() int` has a pointer receiver) — real Go returns `42`; GoLean refuses with `"method expression (*main.S).Get over a value-receiver method (deref adapter not modeled)"`.
 
 WHERE: `tools/nativefrontend/emit.go:8178-8269` (`MethodExpr` arm omits the `e.curSubst` re-resolution performed by `MethodVal` and `emitMethodCall`).
-
-## BUG-456 — `Seed.lean` admits `uintptr` via defined/struct types (`type U uintptr`), emitting an `ok` observation JSON that `observation-eq` rejects
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run --seed` + `golean observation-eq`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: With `type U uintptr` and seed `{"schema":"golean-seed-v1","cells":[{"type":"U","value":42}]}`, `native-json-run` succeeds and emits `"seed":[{"kind":"uintptr","tag":"int","value":42}]`, which `golean observation-eq` itself rejects (`exit=2`, `unknown integer kind "uintptr"`).
-
-WHERE: `GoLean/GoCore/Seed.lean:94-99, 164-170` (`seedIntFits`, `resolveSeedValue`) vs. `GoLean/SeedFile.lean:109` and `GoLean/CLI.lean:910`.
-
-## BUG-457 — `NativeToIR.decodeMethod` omits the C4 stray-pending-declaration check (`pending.isEmpty`)
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via forged `golean-native-v3` wire fed to `golean native-json-run`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: A forged wire whose method `"body"` is a bare multi-value `"return"` (not wrapped in `"block"`) passes `decodeProgram` and `checkLocalsOk`, then hits `status: stuck` (`"unbound GoCore variable address: 3"`) at runtime.
-
-WHERE: `GoLean/NativeToIR.lean:3784-3795` (`decodeMethod` omits `decodeFunc`'s `:3696-3698` check).
-
-## BUG-458 — `NativeToIR.decodeStmt` `"incdec"` silently defaults unknown `op` (e.g. `"--"`) to `+`, and `"incdec"`/`"compound-assign"` ignore `"declare"` targets
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via forged `golean-native-v3` wire fed to `golean native-json-run`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: A wire `"incdec"` statement with `"op": "--"` silently lowers to `x = x + 1` (returning `11` from `x := 10`) instead of failing closed.
-
-WHERE: `GoLean/NativeToIR.lean:2195-2224` (`if op == "-" then Expr.sub ... else Expr.add ...`).
-
-## BUG-459 — `NativeToIR.decodeExpr` `"array-lit"` bypasses `arrayLenBudget` and `arrayFootprintBudget`
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via forged `golean-native-v3` wire fed to `golean native-json-run`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: A forged wire expression `{"expr":"array-lit","length":100000000,"elem":{"kind":"int","int":"uint8"},"elems":[]}` (with `"type"` omitted) passes `decodeProgram`, bypassing both `arrayLenBudget` (`1 <<< 16`) and `arrayFootprintBudget` (`1 <<< 24`).
-
-WHERE: `GoLean/NativeToIR.lean:1047-1057` (`decodeExpr` `"array-lit"` arm).
-
-## BUG-460 — `CLI.parseJsonInt` uses unbounded `Lean.Json.parse`, accepting scientific notation and allowing OOM/hang on huge exponents
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; live-reproduced via `golean native-json-run --fuel 1e2`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: `golean native-json-run --fuel 1e2` is accepted as `100` (disagreeing with `choice-trace`), and `--arg-int 1e10000000` forces `Lean.Json.Parser.num` to materialize `10^10000000`.
-
-WHERE: `GoLean/CLI.lean:317-324` (`parseJsonInt`, `parseJsonNat`).
-
-## BUG-461 — `poolDFS` and `EnumDedup.nodeObs` misclassify malformed parked goroutines as deadlock when `mainOutcome? = none`
-
-- Status: open
-- Pinned-by: none (audit 2026-12-08 at 5f46f193; code-verified in `CLI.lean:2321-2322` and `EnumDedup.lean:202-203`)
-- Discovered: 2026-12-08 (external audit at `5f46f193`).
-
-WHAT: When `mainOutcome? = none` and `runnableIdxs` is empty, `poolDFS` and `EnumDedup.nodeObs` unconditionally throw `"deadlock"` instead of calling `deadlockStop` (unlike `enumPoolRun` at `CLI.lean:1894` and `ChoiceTrace.poolLoop` at `ChoiceTrace.lean:789`), masking a malformed parked goroutine's named refusal.
-
-WHERE: `GoLean/CLI.lean:2321-2322` (`poolDFS`) and `GoLean/EnumDedup.lean:202-203` (`nodeObs`).
 
 ## BUG-462 — blank target paired with `&x` / `&g` in admitted `unseq` multi-assign omits `"type"` on `ref`/`globaladdr`, failing whole-wire decode
 
