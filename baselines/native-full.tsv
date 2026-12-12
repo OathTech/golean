@@ -1,5 +1,13 @@
 # GoLean native-frontend full-corpus differential baseline
-# cases: 7901 (7453 PASS / 448 FAIL)
+# cases: 7901 (7458 PASS / 443 FAIL)
+# re-pinned: 2026-12-12 [AGENT], lane fix/bug-433-race-prespawn (base 1955b9d4, main's tip) — BUG-433 FIXED: at the first `go` statement of
+#   a run the race detector seeds each buffered channel's (sendCount, recvCount) from the buffer length the store holds (RaceState.seedChans,
+#   GoLean/GoCore/Race.lean; called from raceUpdate, Multi.lean), so sends and receives made before any goroutine existed — in main or in
+#   init() — no longer leave the per-slot clocks paired through the wrong slots. 5 rows FAIL -> PASS at stage confluent, NOTHING ELSE MOVED:
+#   race/audit-1208-prespawn-buffered, race/siblings-1211-prespawn-buffered/{semaphore-prefilled, select-send, cap3} and
+#   race/siblings-1211-prespawn-init-send; the control emptied-control stays PASS with identical enumeration counts. 7901 rows, PASS
+#   7453 + 5 = 7458, FAIL 448 - 5 = 443. Independently re-run by the records session over all 688 concurrent rows under both engines
+#   (683 byte-identical, these 5 changed) and its 2007-cell race-prefix sweep (234 DIVERGE -> 0, nothing else moved).
 # re-pinned: 2026-12-12 [AGENT], lane fix/bug-436-goto-declares (base f31b8cc2, main's tip) — BUG-436 FIXED: the goto restructuring's
 #   declaration pass (tools/nativefrontend/gotodegrade.go) rewrites EVERY source-level declare of a top-level statement to a store into its
 #   hoisted cell, and refuses by name a statement kind it has no table entry for (the table is tied by two tests to the decoder's statement
@@ -13958,7 +13966,7 @@ FAIL	fmt/audit-1208-fprint-named-string-stringer	differential	-
 FAIL	fmt/audit-1208-nil-stringer-explicit-panic	differential	-
 FAIL	generics/audit-1208-method-expr-pointer-receiver	frontend-export	FR-3/method-expr-deref
 FAIL	multi-assign/audit-1208-unseq-blank-addr	lean-observation	error:decoder-node-no-type
-FAIL	race/audit-1208-prespawn-buffered	confluent	-
+PASS	race/audit-1208-prespawn-buffered	confluent	-
 FAIL	slices/audit-1208-append-nil-spread	lean-observation	stuck:nil-slice-operand
 PASS	slices/audit-1208-makeslice-zero-size-huge	-	-
 FAIL	arrays/siblings-1211-nil-named-array-pointer/cap-generic-array	lean-observation	unsupported:cap-nil-pointer-operand
@@ -14034,11 +14042,11 @@ FAIL	multi-assign/siblings-1211-unseq-blank-const/bool	lean-observation	error:de
 FAIL	multi-assign/siblings-1211-unseq-blank-const/define	lean-observation	error:decoder-node-no-type
 FAIL	multi-assign/siblings-1211-unseq-blank-const/string	lean-observation	error:decoder-node-no-type
 PASS	multi-assign/siblings-1211-unseq-blank-int-const-control	-	-
-FAIL	race/siblings-1211-prespawn-buffered/cap3	confluent	-
+PASS	race/siblings-1211-prespawn-buffered/cap3	confluent	-
 PASS	race/siblings-1211-prespawn-buffered/emptied-control	confluent	-
-FAIL	race/siblings-1211-prespawn-buffered/select-send	confluent	-
-FAIL	race/siblings-1211-prespawn-buffered/semaphore-prefilled	confluent	-
-FAIL	race/siblings-1211-prespawn-init-send	confluent	-
+PASS	race/siblings-1211-prespawn-buffered/select-send	confluent	-
+PASS	race/siblings-1211-prespawn-buffered/semaphore-prefilled	confluent	-
+PASS	race/siblings-1211-prespawn-init-send	confluent	-
 PASS	slices/siblings-1211-makeslice-zero-size-operands/len-big-cap-small	-	-
 PASS	slices/siblings-1211-makeslice-zero-size-operands/len-small-cap-big	-	-
 PASS	slices/siblings-1211-makeslice-zero-size-operands/zero-len-array-elem	-	-
