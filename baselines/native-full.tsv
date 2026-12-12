@@ -1,5 +1,13 @@
 # GoLean native-frontend full-corpus differential baseline
-# cases: 7901 (7441 PASS / 460 FAIL)
+# cases: 7901 (7453 PASS / 448 FAIL)
+# re-pinned: 2026-12-12 [AGENT], lane fix/bug-436-goto-declares (base f31b8cc2, main's tip) — BUG-436 FIXED: the goto restructuring's
+#   declaration pass (tools/nativefrontend/gotodegrade.go) rewrites EVERY source-level declare of a top-level statement to a store into its
+#   hoisted cell, and refuses by name a statement kind it has no table entry for (the table is tied by two tests to the decoder's statement
+#   arms and to the emitter's statement literals). 12 rows FAIL -> PASS, NOTHING ELSE MOVED: control-flow/audit-1208-goto-declares/{chan-recv,
+#   unseq} (were differential) and control-flow/siblings-1211-goto-decl-forms/{comma-ok-recv, var-recv, func-literal, tuple-define,
+#   comma-ok-map, min, short-circuit (were differential), slice-literal, append, addr-literal (were lean-observation panic:machine-panic)};
+#   the control const-control stays PASS. 7901 rows, PASS 7441 + 12 = 7453, FAIL 460 - 12 = 448. One row added to
+#   tools/lowerdiag/causes.tsv (goto-degrade-invariant) so the new refusal texts are classified.
 # re-pinned: 2026-12-12 [AGENT], lane fix/bug-434-435-make-range (base 06777f38, main's tip) — BUG-434 and BUG-435 FIXED: `make`'s size
 #   operands are tested against the int range as gc's runtime.makechan / runtime.makeslice see them after the compiler's conversion to int
 #   (GoLean/GoCore/Machine.lean, applyStmtOpValueCore.planWith: `≥ 2^63` beside each `< 0`; makeSlice tests both operands, len first).
@@ -13938,8 +13946,8 @@ PASS	channels/audit-1208-makechan-zero-size-huge	-	-
 FAIL	channels/audit-1208-select-ok-into-any	lean-observation	stuck:interface-cell-unboxed-bool
 FAIL	channels/audit-1208-unseq-directional-target	lean-observation	error:decoder-unseq-local-atom-annotation
 FAIL	channels/audit-1208-unseq-make-directional	lean-observation	error:decoder-unseq-allocation-type
-FAIL	control-flow/audit-1208-goto-declares/chan-recv	differential	-
-FAIL	control-flow/audit-1208-goto-declares/unseq	differential	-
+PASS	control-flow/audit-1208-goto-declares/chan-recv	-	-
+PASS	control-flow/audit-1208-goto-declares/unseq	-	-
 FAIL	conversions/audit-1208-slice-to-defined-array-pointer-short	lean-observation	unsupported:convert-to-pointer-defined-arm
 FAIL	defer/audit-1208-nil-interface-method-args	differential	-
 FAIL	evalorder/audit-1208-unseq-box-addr	lean-observation	error:decoder-unseq-boxes-non-atom
@@ -13974,17 +13982,17 @@ FAIL	channels/siblings-1211-unseq-directional-targets/deref-target	lean-observat
 FAIL	channels/siblings-1211-unseq-directional-targets/field-target	lean-observation	error:decoder-unseq-local-atom-annotation
 FAIL	channels/siblings-1211-unseq-directional-targets/map-key-call	lean-observation	error:decoder-unseq-local-atom-annotation
 FAIL	channels/siblings-1211-unseq-directional-targets/param-source	lean-observation	error:decoder-unseq-local-atom-annotation
-FAIL	control-flow/siblings-1211-goto-decl-forms/addr-literal	lean-observation	panic:machine-panic
-FAIL	control-flow/siblings-1211-goto-decl-forms/append	lean-observation	panic:machine-panic
-FAIL	control-flow/siblings-1211-goto-decl-forms/comma-ok-map	differential	-
-FAIL	control-flow/siblings-1211-goto-decl-forms/comma-ok-recv	differential	-
+PASS	control-flow/siblings-1211-goto-decl-forms/addr-literal	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/append	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/comma-ok-map	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/comma-ok-recv	-	-
 PASS	control-flow/siblings-1211-goto-decl-forms/const-control	-	-
-FAIL	control-flow/siblings-1211-goto-decl-forms/func-literal	differential	-
-FAIL	control-flow/siblings-1211-goto-decl-forms/min	differential	-
-FAIL	control-flow/siblings-1211-goto-decl-forms/short-circuit	differential	-
-FAIL	control-flow/siblings-1211-goto-decl-forms/slice-literal	lean-observation	panic:machine-panic
-FAIL	control-flow/siblings-1211-goto-decl-forms/tuple-define	differential	-
-FAIL	control-flow/siblings-1211-goto-decl-forms/var-recv	differential	-
+PASS	control-flow/siblings-1211-goto-decl-forms/func-literal	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/min	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/short-circuit	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/slice-literal	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/tuple-define	-	-
+PASS	control-flow/siblings-1211-goto-decl-forms/var-recv	-	-
 FAIL	defer/siblings-1211-nil-iface-arg-kinds/assert-arg	differential	-
 FAIL	defer/siblings-1211-nil-iface-arg-kinds/embedded	differential	-
 FAIL	defer/siblings-1211-nil-iface-arg-kinds/index-arg	differential	-
